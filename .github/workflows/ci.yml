@@ -23,6 +23,7 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run deploy:check
+      - run: npm run test:isolation
       - run: npm run db:migrate:local
       - name: Test Worker and D1
         run: |

@@ -1,6 +1,14 @@
 # AgentWA
 
-Fondasi web SaaS layanan pelanggan UMKM dari blueprint CSai. React, Vite, TypeScript, Hono, Cloudflare Workers Static Assets dan D1.
+Web SaaS layanan pelanggan UMKM dari blueprint CSai. React, Vite, TypeScript, Hono, Cloudflare Workers Static Assets dan D1.
+
+## Workspace dan hak akses
+
+- `/login` membuka login Google dan `/workspaces` menampilkan workspace milik akun yang sedang masuk.
+- Owner membuat workspace, menyunting profil, mengelola FAQ dan katalog, serta membagikan undangan agent. Undangan ditujukan ke email akun Google tertentu, berlaku 24 jam, dan hanya bisa digunakan sekali.
+- Agent dapat membuka workspace yang mengundangnya. FAQ, katalog, profil bisnis, dan tim hanya bisa diakses owner. Satu akun dapat memegang peran berbeda di beberapa workspace.
+- FAQ baru berstatus draf dan memiliki pengaturan visibilitas. Katalog mendukung harga, stok, minimum pesanan, alias, dan harga bertingkat. Hapus produk mengarsipkan produk dan mempertahankan SKU untuk riwayat katalog.
+- API workspace berada di `/api/v1`. Sesi disimpan di D1 dan hak akses diperiksa pada setiap permintaan.
 
 ## Jalankan lokal
 
@@ -26,10 +34,11 @@ npm run typecheck
 npm run lint
 npm test
 npm run deploy:check
+npm run test:isolation
 npm run test:integration
 ```
 
-Jalankan perintah integrasi saat Worker lokal sudah aktif. Gunakan `AGENTWA_TEST_URL` untuk menguji deployment demo lain. CI menjalankan pengecekan ini bersama migrasi lokal pada push dan pull request.
+`test:isolation` membuat database lokal sementara, menyiapkan sesi sintetis, lalu menguji API Worker. Jalankan `test:integration` saat Worker lokal sudah aktif. Gunakan `AGENTWA_TEST_URL` untuk menguji deployment demo lain. CI menjalankan pengecekan ini bersama migrasi lokal pada push dan pull request.
 
 ## Deploy ke Cloudflare Workers
 
@@ -42,4 +51,23 @@ npm run deploy
 
 Deploy membangun aset, mencari atau membuat D1 bernama `agentwa-db`, menerapkan migration, dan mengunggah Worker `agentwa`. Perintah dapat diulang untuk database yang sama. ID D1 ditentukan saat deploy, sehingga file konfigurasi versi Git bisa digunakan untuk lingkungan lokal dengan binding yang sama. Untuk akun preview sementara yang bisa diklaim, jalankan `npm run deploy -- --temporary`. Cloudflare memberikan URL claim melalui Wrangler.
 
-Mode fondasi hanya menggunakan fixture sintetis. Auth, workspace pelanggan aktif, editor dan penerbitan konfigurasi, inbox persisten, penyerahan ke admin sungguhan, WhatsApp Cloud API, dan inference eksternal berada di fase berikutnya. D1 sudah berisi skema inti tenant, peran, knowledge, katalog, percakapan, dan pekerjaan kanal. Tidak ada token Meta, DeepSeek atau OpenCode yang dibutuhkan dalam fase ini.
+## Aktifkan login Google
+
+Buat OAuth Client bertipe **Web application** di Google Cloud. Tambahkan URL berikut pada **Authorized redirect URIs**, dengan origin yang benar untuk deployment AgentWA:
+
+```text
+https://<host-agentwa>/api/v1/auth/google/callback
+```
+
+Untuk pengembangan, daftarkan juga `http://localhost:8787/api/v1/auth/google/callback` dan buka aplikasi lewat `localhost:8787`. Isi `OIDC_CLIENT_ID` dan `OIDC_CLIENT_SECRET` di `.dev.vars` lokal.
+
+Untuk Worker yang dimiliki akun Cloudflare Anda, masukkan kedua nilai melalui **Settings → Variables and Secrets** atau jalankan perintah ini setelah deployment dan login ke akun Cloudflare yang benar:
+
+```sh
+npx wrangler secret put OIDC_CLIENT_ID
+npx wrangler secret put OIDC_CLIENT_SECRET
+```
+
+Jika OAuth app Google masih dalam mode pengujian, tambahkan akun yang akan mencoba AgentWA ke daftar pengguna uji di Google Cloud. Periksa `GET /api/v1/auth/status` untuk memastikan kedua pengaturan terdeteksi. Uji satu login dan logout melalui browser setelah pengaturan tersedia.
+
+Web Chat Sablon Jaya tetap memakai fixture sintetis. Alur Web Chat bisnis aktif, impor CSV katalog, editor persona AI, inbox operasional, WhatsApp Cloud API, dan inference eksternal dikerjakan di luar perubahan ini.

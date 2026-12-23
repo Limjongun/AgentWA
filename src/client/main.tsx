@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { demoQuestions, rupiah, type DemoData, type DemoReply } from '../shared/demo';
 import './style.css';
+import { AccountPage } from './account';
 
 const base = '/app/sablon-jaya';
 const navigation = [
@@ -242,7 +243,7 @@ function Workspace({ page }: { page: string }) {
 }
 
 function PublicHeader() {
-  return <header className="public-header"><div><Brand /><a className="text-link" href={base}>Workspace demo <ArrowRight size={16} /></a></div></header>;
+  return <header className="public-header"><div><Brand /><a className="text-link" href="/login">Masuk <ArrowRight size={16} /></a></div></header>;
 }
 
 function Landing() {
@@ -275,5 +276,6 @@ let page = <div className="public-shell"><PublicHeader /><NotFound /></div>;
 if (path === '/') page = <Landing />;
 else if (path === '/demo' || path === '/c/sablon-jaya') page = <div className="public-shell"><PublicHeader /><main className="public-chat"><h1>Web Chat Sablon Jaya</h1><p>Gunakan contoh pertanyaan tanpa memasukkan data pribadi.</p><Chat /></main></div>;
 else if (path === base || path.startsWith(base + '/')) page = <Workspace page={path.slice(base.length)} />;
+else if (['/login', '/join', '/workspaces', '/app'].includes(path) || path.startsWith('/app/')) page = <AccountPage path={path === '/app' ? '/workspaces' : path} />;
 
 createRoot(document.getElementById('root')!).render(<StrictMode>{page}</StrictMode>);

@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const directory = mkdtempSync(join(tmpdir(), 'agentwa-isolation-'));
+const cli = resolve('node_modules/wrangler/bin/wrangler.js');
+const env = { ...process.env, WRANGLER_HIDE_BANNER: 'true', WRANGLER_SEND_METRICS: 'false' };
+const build = (...args) => [cli, ...args, '--persist-to', directory];
+const tokens = Object.fromEntries(['owner-a', 'owner-b', 'agent', 'expired'].map((id) => [id, randomBytes(32).toString('base64url')]));
+let worker;
+let output = '';
+
+function wrangler(...args) {
+  const result = spawnSync(process.execPath, build(...args), { env, encoding: 'utf8' });
+  if (result.status !== 0) throw new Error(result.stderr + result.stdout);
+}
+
+try {
+  wrangler('d1', 'migrations', 'apply', 'DB', '--local');
+  const fixtures = join(directory, 'fixtures.sql');
+  writeFileSync(fixtures, Object.entries(tokens).map(([id, token]) => {
+    const hash = createHash('sha256').update(token).digest('base64url');
+    const expires = new Date(Date.now() + (id === 'expired' ? -3600 : 3600) * 1000).toISOString();
+    return `INSERT INTO users(id, auth_issuer, auth_subject, email)
+      VALUES ('${id}', 'test', '${id}', '${id}@example.test');
+      INSERT INTO sessions(token_hash, user_id, expires_at) VALUES ('${hash}', '${id}', '${expires}');`;
+  }).join('\n'));
+  wrangler('d1', 'execute', 'DB', '--local', '--file', fixtures);
+
+  const port = await new Promise((done) => {
+    const server = createServer();
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      server.close(() => done(port));
+    });
+  });
+  const origin = 'http://127.0.0.1:' + port;
+  worker = spawn(process.execPath, build('dev', '--ip', '127.0.0.1', '--port', String(port),
+    '--var', 'OIDC_CLIENT_ID:test.apps.googleusercontent.com', '--var', 'OIDC_CLIENT_SECRET:local-test-placeholder'),
+    { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const collect = (data) => { output = (output + data).slice(-10000); };
+  worker.stdout.on('data', collect);
+  worker.stderr.on('data', collect);
+  let ready = false;
+  for (let attempt = 0; attempt < 50 && worker.exitCode === null; attempt++) {
+    const response = await fetch(origin + '/healthz', { signal: AbortSignal.timeout(1000) }).catch(() => null);
+    if (response?.ok) { ready = true; break; }
+    await delay(300);
+  }
+  assert.ok(ready, 'Local Worker with isolated D1 started');
+
+  let checks = 0;
+  async function request(user, method, path, expected, data, requestOrigin = origin, cookie) {
+    const headers = new Headers({ origin: requestOrigin });
+    if (user) headers.set('Cookie', '__Host-agentwa=' + tokens[user]);
+    if (cookie) headers.set('Cookie', cookie);
+    if (data !== undefined) headers.set('Content-Type', 'application/json');
+    const response = await fetch(origin + '/api/v1' + path, {
+      method, headers, body: data === undefined ? undefined : JSON.stringify(data),
+      redirect: 'manual', signal: AbortSignal.timeout(10000),
+    });
+    const body = (response.headers.get('Content-Type') ?? '').includes('application/json') ? await response.json() : null;
+    assert.equal(response.status, expected, method + ' ' + path + ' for ' + user + ': ' + JSON.stringify(body));
+    assert.ok(response.headers.get('X-Request-ID'), path + ' request correlation');
+    if (expected >= 400) assert.ok(body.error && body.code && body.requestId, path + ' error envelope');
+    checks++;
+    return { body, response };
+  }
+  const A = 'owner-a';
+  const B = 'owner-b';
+  const agent = 'agent';
+
+  await request(null, 'GET', '/me', 401);
+  await request('expired', 'GET', '/me', 401);
+  await request(null, 'GET', '/auth/status', 200);
+  const { response: login } = await request(null, 'GET', '/auth/google', 302);
+  const oauth = new URL(login.headers.get('location'));
+  const state = oauth.searchParams.get('state');
+  assert.equal(oauth.origin, 'https://accounts.google.com');
+  assert.equal(oauth.searchParams.get('code_challenge_method'), 'S256');
+  assert.ok(oauth.searchParams.get('nonce'));
+  const oidcCookie = login.headers.get('Set-Cookie').split(';')[0];
+  assert.match(login.headers.get('Set-Cookie'), /HttpOnly/i);
+  assert.match(login.headers.get('Set-Cookie'), /Secure/i);
+  await request(null, 'GET', '/auth/google/callback?error=access_denied&state=invalid', 302, undefined, origin, oidcCookie);
+  const callback = '/auth/google/callback?error=access_denied&state=' + encodeURIComponent(state);
+  const { response: cancelled } = await request(null, 'GET', callback, 302, undefined, origin, oidcCookie);
+  assert.equal(cancelled.headers.get('location'), '/login?error=oauth');
+  await request(null, 'GET', callback, 302, undefined, origin, oidcCookie);
+
+  const { body: workspaceA } = await request(A, 'POST', '/tenants', 201, { name: 'Tenant Alpha', slug: 'tenant-alpha' });
+  const { body: workspaceB } = await request(B, 'POST', '/tenants', 201, { name: 'Tenant Beta', slug: 'tenant-beta' });
+  await request(A, 'POST', '/tenants', 409, { name: 'Conflicting slug', slug: 'tenant-beta' });
+  await request(A, 'POST', '/tenants', 403, { name: 'Blocked', slug: 'blocked' }, 'https://unrelated.example');
+  const alpha = '/tenants/' + workspaceA.id;
+  const beta = '/tenants/' + workspaceB.id;
+  assert.equal((await request(A, 'GET', '/me', 200)).body.workspaces.length, 1);
+  assert.equal((await request(B, 'GET', '/me', 200)).body.workspaces[0].id, workspaceB.id);
+
+  const product = { sku: 'SAME-SKU', name: 'Alpha catalog', basePrice: 65000, aliases: ['alpha alias'], priceTiers: [{ minQty: 100, unitPrice: 59000 }] };
+  const faq = { title: 'Alpha FAQ', body: 'Private Alpha answer.' };
+  const { body: aProduct } = await request(A, 'POST', alpha + '/products', 201, product);
+  const { body: bProduct } = await request(B, 'POST', beta + '/products', 201, { ...product, name: 'Beta catalog', aliases: ['beta alias'] });
+  const { body: aFaq } = await request(A, 'POST', alpha + '/knowledge', 201, faq);
+  const { body: bFaq } = await request(B, 'POST', beta + '/knowledge', 201, { ...faq, title: 'Beta FAQ' });
+  assert.equal(aProduct.active, false);
+  assert.equal(aFaq.published, false);
+  assert.equal(aFaq.visibility, 'internal');
+
+  for (const [resource, foreignId, validData] of [['products', bProduct.id, product], ['knowledge', bFaq.id, faq]]) {
+    await request(A, 'GET', beta + '/' + resource, 404);
+    await request(A, 'POST', beta + '/' + resource, 404, validData);
+    for (const method of ['GET', 'PATCH', 'DELETE']) {
+      for (const target of [alpha, beta]) {
+        await request(A, method, target + '/' + resource + '/' + foreignId, 404, method === 'PATCH' ? validData : undefined);
+      }
+    }
+  }
+  await request(A, 'GET', beta + '/profile', 404);
+  await request(A, 'POST', beta + '/invites', 404, { email: 'agent@example.test' });
+  await request(A, 'GET', '/tenants/demo-sablon/products', 404);
+  assert.equal((await request(A, 'GET', alpha + '/products', 200)).body.items[0].id, aProduct.id);
+  assert.equal((await request(B, 'GET', beta + '/knowledge', 200)).body.items[0].id, bFaq.id);
+  assert.deepEqual((await request(B, 'GET', beta + '/products/' + bProduct.id, 200)).body.aliases, ['beta alias']);
+  await request(A, 'POST', alpha + '/products', 409, product);
+  await request(A, 'POST', alpha + '/products', 400, { ...product, tenantId: workspaceB.id });
+  await request(A, 'POST', alpha + '/products', 400, { ...product, priceTiers: [...product.priceTiers, ...product.priceTiers] });
+  const changed = await request(A, 'PATCH', alpha + '/products/' + aProduct.id, 200, {
+    basePrice: null, active: true, aliases: ['new alias'], priceTiers: [{ minQty: 12, unitPrice: 45000 }],
+  });
+  assert.equal(changed.body.basePrice, null);
+  assert.deepEqual(changed.body.priceTiers, [{ minQty: 12, unitPrice: 45000 }]);
+  assert.deepEqual(changed.body.aliases, ['new alias']);
+  const published = await request(A, 'PATCH', alpha + '/knowledge/' + aFaq.id, 200, { published: true, visibility: 'public' });
+  assert.equal(published.body.published, true);
+  await request(A, 'GET', alpha + '/knowledge/' + aFaq.id, 200);
+  await request(A, 'PATCH', alpha + '/profile', 200, { name: 'Alpha Baru', contact: '', hours: '', description: '' });
+  assert.equal((await request(A, 'GET', alpha + '/profile', 200)).body.name, 'Alpha Baru');
+
+  async function invite(owner, tenant, email) {
+    const { body } = await request(owner, 'POST', tenant + '/invites', 201, { email });
+    return { token: new URL(body.url).hash.slice(1) };
+  }
+  const invitation = await invite(A, alpha, 'agent@example.test');
+  await request(B, 'POST', '/invites/accept', 404, invitation);
+  await request(agent, 'POST', '/invites/accept', 200, invitation);
+  await request(agent, 'POST', '/invites/accept', 404, invitation);
+  await request(A, 'POST', '/invites/accept', 200, await invite(B, beta, 'owner-a@example.test'));
+  const { body: me } = await request(A, 'GET', '/me', 200);
+  assert.deepEqual(new Map(me.workspaces.map(({ id, role }) => [id, role])), new Map([[workspaceA.id, 'owner'], [workspaceB.id, 'agent']]));
+  await request(A, 'GET', beta + '/products', 403);
+  await request(agent, 'GET', alpha, 200);
+  await request(agent, 'GET', alpha + '/profile', 403);
+  for (const [resource, localId, validData] of [['products', aProduct.id, product], ['knowledge', aFaq.id, faq]]) {
+    await request(agent, 'GET', alpha + '/' + resource, 403);
+    await request(agent, 'POST', alpha + '/' + resource, 403, validData);
+    for (const method of ['GET', 'PATCH', 'DELETE']) {
+      await request(agent, method, alpha + '/' + resource + '/' + localId, 403, method === 'PATCH' ? validData : undefined);
+    }
+  }
+  await request(agent, 'GET', alpha + '/team', 403);
+  await request(A, 'GET', alpha + '/team', 200);
+  const pending = await invite(A, alpha, 'agent@example.test');
+  await request(A, 'DELETE', alpha + '/team/agent', 204);
+  await request(agent, 'POST', '/invites/accept', 404, pending);
+  await request(agent, 'GET', alpha, 404);
+  await request(A, 'DELETE', alpha + '/products/' + aProduct.id, 204);
+  await request(A, 'GET', alpha + '/products/' + aProduct.id, 404);
+  await request(A, 'DELETE', alpha + '/knowledge/' + aFaq.id, 204);
+  await request(A, 'GET', alpha + '/knowledge/' + aFaq.id, 404);
+  await request(B, 'GET', beta + '/products/' + bProduct.id, 200);
+  await request(B, 'GET', beta + '/knowledge/' + bFaq.id, 200);
+  const demo = await (await fetch(origin + '/api/demo')).json();
+  assert.equal(demo.business.slug, 'sablon-jaya');
+  assert.ok(!demo.products.some(({ sku }) => sku === 'SAME-SKU'));
+  const { response: logout } = await request(A, 'POST', '/auth/logout', 200);
+  assert.match(logout.headers.get('Set-Cookie'), /Max-Age=0/i);
+  await request(A, 'GET', '/me', 401);
+  console.log(`Workspace isolation passed: ${checks} HTTP checks against Worker and isolated D1.`);
+} catch (error) {
+  console.error(output);
+  throw error;
+} finally {
+  if (worker?.exitCode === null) {
+    worker.kill('SIGTERM');
+    await Promise.race([new Promise((done) => worker.once('exit', done)), delay(2500)]);
+  }
+  rmSync(directory, { recursive: true, force: true });
+}

@@ -15,13 +15,16 @@
     "test:integration": "node tests/integration.mjs",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "deploy:check": "npm run build && wrangler deploy --dry-run",
-    "deploy": "npm run build && node scripts/deploy.mjs"
+    "deploy": "npm run build && node scripts/deploy.mjs",
+    "test:isolation": "node tests/workspace-isolation.mjs"
   },
   "dependencies": {
     "hono": "5.0.5",
+    "jose": "6.3.1",
     "lucide-react": "1.96.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261217.1",

@@ -1,0 +1,221 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Plus, Trash2 } from 'lucide-react';
+import { rupiah } from '../shared/demo';
+import { Alert, api, errorText } from './account-api';
+
+type Row = { id: string };
+type Page<T> = { items: T[]; nextCursor: string | null };
+type FaqDraft = { title: string; body: string; visibility: 'public' | 'internal' | 'secret'; published: boolean };
+type ProductDraft = {
+  sku: string; name: string; variant: string; description: string; basePrice: string; stockQty: string;
+  minOrder: string; active: boolean; aliases: string; priceTiers: { minQty: string; unitPrice: string }[];
+};
+type Faq = Row & FaqDraft;
+type Product = Row & {
+  sku: string; name: string; variant: string; description: string; basePrice: number | null; stockQty: number | null;
+  minOrder: number; active: boolean; aliases: string[]; priceTiers: { minQty: number; unitPrice: number }[];
+};
+const emptyFaq: FaqDraft = { title: '', body: '', visibility: 'internal', published: false };
+const emptyProduct: ProductDraft = {
+  sku: '', name: '', variant: '', description: '', basePrice: '', stockQty: '', minOrder: '1', active: false, aliases: '', priceTiers: [],
+};
+
+function useRecords<T extends Row>(path: string) {
+  const [items, setItems] = useState<T[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError('');
+    api<Page<T>>(path, { signal: controller.signal }).then((data) => {
+      if (controller.signal.aborted) return;
+      setItems(data.items);
+      setCursor(data.nextCursor);
+      setLoading(false);
+    }).catch((failure) => {
+      if (controller.signal.aborted) return;
+      setError(errorText(failure));
+      setLoading(false);
+    });
+    return () => controller.abort();
+  }, [path, version]);
+
+  async function more() {
+    if (!cursor || loading) return;
+    setLoading(true);
+    setError('');
+    try {
+      const data = await api<Page<T>>(path + '?cursor=' + encodeURIComponent(cursor));
+      setItems((current) => [...current, ...data.items]);
+      setCursor(data.nextCursor);
+    } catch (failure) { setError(errorText(failure)); }
+    finally { setLoading(false); }
+  }
+  return { items, cursor, loading, error, more, reload: () => setVersion((current) => current + 1) };
+}
+
+function EditorPanel({ heading, add, reset, children }: { heading: string; add: string; reset: () => void; children: ReactNode }) {
+  return <section className="panel">
+    <div className="panel-header"><h2>{heading}</h2><a href="#record-editor" onClick={reset} className="text-link"><Plus size={16} />{add}</a></div>
+    {children}
+  </section>;
+}
+
+function ListStatus({ loading, empty, error, cursor, more }: {
+  loading: boolean; empty: string; error: string; cursor: string | null; more: () => void;
+}) {
+  return <>
+    {error && <Alert>{error}</Alert>}
+    {loading && <p className="account-body" role="status">Memuat data…</p>}
+    {!loading && !error && empty && <p className="account-body">{empty}</p>}
+    {cursor && <div className="account-body"><button className="button button-secondary" disabled={loading} onClick={more}>Muat lainnya</button></div>}
+  </>;
+}
+
+function useSave(path: string, editing: string | undefined, reset: () => void, reload: () => void) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  async function save(data: unknown) {
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      await api(path + (editing ? '/' + editing : ''), { method: editing ? 'PATCH' : 'POST', data });
+      reset();
+      setNotice('Perubahan tersimpan.');
+      reload();
+    } catch (failure) { setError(errorText(failure)); }
+    finally { setBusy(false); }
+  }
+  async function remove(id: string, name: string) {
+    if (!confirm(`Hapus ${name}?`)) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await api(path + '/' + id, { method: 'DELETE' });
+      if (editing === id) reset();
+      setNotice('Data dihapus.');
+      reload();
+    } catch (failure) { setError(errorText(failure)); }
+    finally { setBusy(false); }
+  }
+  return { save, remove, error, busy, notice };
+}
+
+export function FaqEditor({ root }: { root: string }) {
+  const path = root + '/knowledge';
+  const list = useRecords<Faq>(path);
+  const [draft, setDraft] = useState(emptyFaq);
+  const [editing, setEditing] = useState<string>();
+  function reset() { setEditing(undefined); setDraft(emptyFaq); }
+  const state = useSave(path, editing, reset, list.reload);
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void state.save(draft);
+  }
+  return <div className="account-grid record-grid">
+    <EditorPanel heading="Daftar FAQ" add="FAQ baru" reset={reset}>
+      {list.items.map((item) => <div className="team-row record-row" key={item.id}>
+        <div><strong>{item.title}</strong><small>{item.published ? 'Terpublikasi' : 'Draf'} · {item.visibility}</small></div>
+        <div className="row-actions"><a className="button button-secondary" href="#record-editor" aria-disabled={state.busy} onClick={(event) => {
+          if (state.busy) { event.preventDefault(); return; }
+          setEditing(item.id); setDraft({ title: item.title, body: item.body, visibility: item.visibility, published: item.published });
+        }}>Edit</a>
+          <button className="button button-secondary" disabled={state.busy} aria-label={'Hapus ' + item.title} onClick={() => void state.remove(item.id, item.title)}><Trash2 size={16} /></button></div>
+      </div>)}
+      <ListStatus loading={list.loading} empty={list.items.length ? '' : 'Belum ada FAQ.'} error={list.error} cursor={list.cursor} more={() => void list.more()} />
+    </EditorPanel>
+    <section className="panel" id="record-editor"><div className="panel-header"><h2>{editing ? 'Edit FAQ' : 'FAQ baru'}</h2></div>
+      <form className="account-form" onSubmit={submit}>
+        <label>Pertanyaan<input required maxLength={180} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></label>
+        <label>Jawaban<textarea required maxLength={4000} value={draft.body} onChange={(event) => setDraft({ ...draft, body: event.target.value })} /></label>
+        <label>Visibilitas<select value={draft.visibility} onChange={(event) => setDraft({ ...draft, visibility: event.target.value as FaqDraft['visibility'] })}>
+          <option value="internal">Internal</option><option value="public">Publik</option><option value="secret">Rahasia</option></select></label>
+        <label className="check-label"><input type="checkbox" checked={draft.published} onChange={(event) => setDraft({ ...draft, published: event.target.checked })} /> Tandai terpublikasi</label>
+        <Alert>{state.error}</Alert>{state.notice && <p className="account-info" role="status">{state.notice}</p>}
+        <div className="row-actions"><button className="button button-primary" type="submit" disabled={state.busy}>Simpan FAQ</button>
+          {editing && <button className="button button-secondary" type="button" disabled={state.busy} onClick={reset}>Batal</button>}</div>
+      </form>
+    </section>
+  </div>;
+}
+
+const asOptional = (value: string) => value === '' ? null : Number(value);
+export function CatalogEditor({ root }: { root: string }) {
+  const path = root + '/products';
+  const list = useRecords<Product>(path);
+  const [draft, setDraft] = useState(emptyProduct);
+  const [editing, setEditing] = useState<string>();
+  const [editLoading, setEditLoading] = useState(false);
+  const [editError, setEditError] = useState('');
+  function reset() { setEditing(undefined); setDraft(emptyProduct); }
+  const state = useSave(path, editing, reset, list.reload);
+  const disabled = editLoading || state.busy;
+  function field<K extends keyof ProductDraft>(key: K, value: ProductDraft[K]) {
+    setDraft((current) => ({ ...current, [key]: value }));
+  }
+  async function edit(id: string) {
+    setEditError('');
+    setEditLoading(true);
+    try {
+      const item = await api<Product>(path + '/' + id);
+      setEditing(item.id);
+      setDraft({
+        sku: item.sku, name: item.name, variant: item.variant, description: item.description,
+        basePrice: item.basePrice?.toString() ?? '', stockQty: item.stockQty?.toString() ?? '',
+        minOrder: String(item.minOrder), active: item.active, aliases: item.aliases.join(', '),
+        priceTiers: item.priceTiers.map((tier) => ({ minQty: String(tier.minQty), unitPrice: String(tier.unitPrice) })),
+      });
+      location.hash = 'record-editor';
+    } catch (failure) { setEditError(errorText(failure)); }
+    finally { setEditLoading(false); }
+  }
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setEditError('');
+    void state.save({
+      ...draft, basePrice: asOptional(draft.basePrice), stockQty: asOptional(draft.stockQty), minOrder: Number(draft.minOrder),
+      aliases: draft.aliases.split(',').map((alias) => alias.trim()).filter(Boolean),
+      priceTiers: draft.priceTiers.map((tier) => ({ minQty: Number(tier.minQty), unitPrice: Number(tier.unitPrice) })),
+    });
+  }
+  return <div className="account-grid record-grid">
+    <EditorPanel heading="Daftar produk" add="Produk baru" reset={reset}>
+      <Alert>{editError}</Alert>
+      {list.items.map((item) => <div className="team-row record-row" key={item.id}><div><strong>{item.name}</strong>
+        <small>{item.sku} · {item.basePrice === null ? 'Harga belum diisi' : rupiah(item.basePrice)} · {item.active ? 'Aktif' : 'Draf'}</small></div>
+        <div className="row-actions"><button className="button button-secondary" disabled={disabled} onClick={() => void edit(item.id)}>Edit</button>
+          <button className="button button-secondary" disabled={disabled} aria-label={'Hapus ' + item.name} onClick={() => void state.remove(item.id, item.name)}><Trash2 size={16} /></button></div>
+      </div>)}
+      <ListStatus loading={list.loading} empty={list.items.length ? '' : 'Belum ada produk.'} error={list.error} cursor={list.cursor} more={() => void list.more()} />
+    </EditorPanel>
+    <section className="panel" id="record-editor"><div className="panel-header"><h2>{editing ? 'Edit produk' : 'Produk baru'}</h2></div>
+      <form className="account-form" onSubmit={submit}>
+        <label>Nama produk<input required maxLength={150} value={draft.name} onChange={(event) => field('name', event.target.value)} /></label>
+        <div className="form-grid"><label>SKU<input required maxLength={60} pattern="[A-Za-z0-9._\-]+" value={draft.sku} onChange={(event) => field('sku', event.target.value)} /></label>
+          <label>Varian<input maxLength={100} value={draft.variant} onChange={(event) => field('variant', event.target.value)} /></label></div>
+        <label>Deskripsi<textarea maxLength={2000} value={draft.description} onChange={(event) => field('description', event.target.value)} /></label>
+        <div className="form-grid"><label>Harga (Rp)<input type="number" min="0" max="1000000000000" value={draft.basePrice} onChange={(event) => field('basePrice', event.target.value)} /></label>
+          <label>Stok<input type="number" min="0" max="1000000" value={draft.stockQty} onChange={(event) => field('stockQty', event.target.value)} /></label>
+          <label>Min. pesanan<input required type="number" min="1" max="1000000" value={draft.minOrder} onChange={(event) => field('minOrder', event.target.value)} /></label></div>
+        <label>Kata pencarian, pisahkan dengan koma<input maxLength={1220} value={draft.aliases} onChange={(event) => field('aliases', event.target.value)} /></label>
+        <fieldset className="tier-fieldset"><legend>Harga bertingkat</legend>
+          {draft.priceTiers.map((tier, index) => <div className="tier-row" key={index}>
+            <label>Min. jumlah<input required type="number" min="1" max="1000000" value={tier.minQty} onChange={(event) => field('priceTiers', draft.priceTiers.map((row, current) => current === index ? { ...row, minQty: event.target.value } : row))} /></label>
+            <label>Harga/unit (Rp)<input required type="number" min="0" max="1000000000000" value={tier.unitPrice} onChange={(event) => field('priceTiers', draft.priceTiers.map((row, current) => current === index ? { ...row, unitPrice: event.target.value } : row))} /></label>
+            <button className="button button-secondary" type="button" aria-label={'Hapus harga bertingkat ' + (index + 1)} onClick={() => field('priceTiers', draft.priceTiers.filter((_, current) => current !== index))}><Trash2 size={16} /></button></div>)}
+          <button className="button button-secondary" type="button" disabled={draft.priceTiers.length >= 20 || disabled} onClick={() => field('priceTiers', [...draft.priceTiers, { minQty: '', unitPrice: '' }])}><Plus size={16} />Tambah harga bertingkat</button></fieldset>
+        <label className="check-label"><input type="checkbox" checked={draft.active} onChange={(event) => field('active', event.target.checked)} /> Produk aktif</label>
+        <Alert>{state.error}</Alert>{state.notice && <p className="account-info" role="status">{state.notice}</p>}
+        <div className="row-actions"><button className="button button-primary" disabled={disabled} type="submit">Simpan produk</button>
+          {editing && <button className="button button-secondary" disabled={disabled} type="button" onClick={reset}>Batal</button>}</div>
+      </form>
+    </section>
+  </div>;
+}
