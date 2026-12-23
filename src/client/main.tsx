@@ -8,6 +8,7 @@ import {
 import { demoQuestions, rupiah, type DemoData, type DemoReply } from '../shared/demo';
 import './style.css';
 import { AccountPage } from './account';
+import { LandingPage } from './landing';
 
 const base = '/app/sablon-jaya';
 const navigation = [
@@ -246,34 +247,13 @@ function PublicHeader() {
   return <header className="public-header"><div><Brand /><a className="text-link" href="/login">Masuk <ArrowRight size={16} /></a></div></header>;
 }
 
-function Landing() {
-  return <div className="public-shell"><PublicHeader /><main>
-    <section className="landing-hero"><div className="landing-copy"><div className="landing-label"><span />LAYANAN PELANGGAN UNTUK UMKM</div>
-      <h1>Pertanyaan pelanggan, terjawab dari satu tempat.</h1>
-      <p>Kelola katalog dan FAQ bisnis Anda. Bantu pelanggan menemukan jawaban harga dan pemesanan melalui Web Chat.</p>
-      <div className="landing-actions"><ButtonLink href={base}>Buka workspace demo <ArrowRight size={18} /></ButtonLink>
-        <ButtonLink href="/c/sablon-jaya" secondary>Coba Web Chat</ButtonLink></div></div>
-      <div className="landing-preview" aria-label="Contoh balasan Sablon Jaya"><div className="landing-preview-head">
-        <span className="workspace-avatar">SJ</span><div><strong>Sablon Jaya</strong><small>Asisten demo</small></div><Badge tone="success">Web Chat</Badge></div>
-        <div className="landing-preview-chat"><div className="chat-user">Berapa harga 25 kaos 30s?</div>
-          <div className="chat-assistant">Untuk 25 pcs Kaos Cotton Combed 30s, harganya Rp65.000/pcs. Totalnya <strong>Rp1.625.000</strong>, Kak.</div>
-          <small><BookOpen size={13} /> Sumber jawaban · Katalog Sablon Jaya</small></div>
-      </div></section>
-    <section className="landing-steps" aria-label="Fitur AgentWA">
-      <article><BookOpen size={23} /><h2>Siapkan informasi bisnis</h2><p>Susun FAQ, harga, dan minimum pesanan di workspace.</p></article>
-      <article><FlaskConical size={23} /><h2>Uji jawaban di playground</h2><p>Lihat sumber balasan untuk setiap pertanyaan yang Anda coba.</p></article>
-      <article><Globe2 size={23} /><h2>Coba alur pelanggan</h2><p>Buka Web Chat dari HP atau desktop untuk melihat pengalaman pelanggan.</p></article>
-    </section>
-  </main><footer className="public-footer"><Brand /><small>Demo AgentWA · Sablon Jaya menggunakan data sintetis.</small></footer></div>;
-}
-
 function NotFound() {
   return <div className="not-found"><CircleHelp size={27} /><h1>Halaman tidak ditemukan</h1><ButtonLink href="/">Kembali ke beranda</ButtonLink></div>;
 }
 
 const path = location.pathname.replace(/\/+$/, '') || '/';
 let page = <div className="public-shell"><PublicHeader /><NotFound /></div>;
-if (path === '/') page = <Landing />;
+if (path === '/') page = <LandingPage />;
 else if (path === '/demo' || path === '/c/sablon-jaya') page = <div className="public-shell"><PublicHeader /><main className="public-chat"><h1>Web Chat Sablon Jaya</h1><p>Gunakan contoh pertanyaan tanpa memasukkan data pribadi.</p><Chat /></main></div>;
 else if (path === base || path.startsWith(base + '/')) page = <Workspace page={path.slice(base.length)} />;
 else if (['/login', '/join', '/workspaces', '/app'].includes(path) || path.startsWith('/app/')) page = <AccountPage path={path === '/app' ? '/workspaces' : path} />;
