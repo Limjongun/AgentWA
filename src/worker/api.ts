@@ -13,6 +13,8 @@ export type ApiEnv = {
     DB: D1Database;
     OIDC_CLIENT_ID?: string;
     OIDC_CLIENT_SECRET?: string;
+    OPENCODE_API_KEY?: string;
+    OPENCODE_PREVIEW_WORKSPACE_ID?: string;
   };
   Variables: { requestId: string; identity: Identity; workspace: Workspace };
 };

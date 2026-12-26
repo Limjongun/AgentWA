@@ -4,6 +4,7 @@ import { ApiError, input, notFound, ownerOnly, type ApiEnv, type Workspace } fro
 import { expiry, hash, opaqueToken, readIdentity } from './auth';
 import { records } from './records';
 import { answerFromCatalog, tenantAnswerData } from './replies';
+import { OPEN_CODE_MODEL, answerWithOpenCode, openCodePreviewKey } from './opencode';
 
 const workspaceFields = 't.id, t.slug, t.name, t.status, m.role';
 const name = z.string().trim().min(2).max(100);
@@ -96,10 +97,24 @@ tenantRoutes.get('/overview', async (c) => {
   });
 });
 
+tenantRoutes.get('/preview', (c) => {
+  ownerOnly(c);
+  return c.json({ model: openCodePreviewKey(c.env, c.get('workspace')) ? OPEN_CODE_MODEL : null });
+});
+
 tenantRoutes.post('/preview', async (c) => {
   ownerOnly(c);
-  const { question } = await input(c, z.strictObject({ question: z.string().trim().min(1).max(400) }));
-  return c.json(await answerFromCatalog(question, tenantAnswerData(c.env.DB, c.get('workspace').id)));
+  const { question, engine } = await input(c, z.strictObject({
+    question: z.string().trim().min(1).max(400),
+    engine: z.literal('deepseek').optional(),
+  }));
+  const workspace = c.get('workspace');
+  if (engine === 'deepseek') {
+    const key = openCodePreviewKey(c.env, workspace);
+    if (!key) throw new ApiError(503, 'opencode_preview_unavailable', 'Uji DeepSeek belum tersedia untuk workspace ini.');
+    return c.json(await answerWithOpenCode(c.env.DB, workspace.id, key, question));
+  }
+  return c.json(await answerFromCatalog(question, tenantAnswerData(c.env.DB, workspace.id)));
 });
 
 tenantRoutes.get('/profile', async (c) => {

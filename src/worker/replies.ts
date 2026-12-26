@@ -10,7 +10,7 @@ export type AnswerData = {
   quote(productId: string, quantity: number): Promise<Quote | null>;
 };
 
-const unavailable = { text: 'Informasi ini belum tersedia di katalog atau FAQ.' };
+export const unavailable = { text: 'Informasi ini belum tersedia di katalog atau FAQ.' };
 
 function normalize(question: string) {
   return question.toLowerCase().replace(/[^\p{L}\p{N}._\s-]/gu, ' ').replace(/\s+/g, ' ').trim();
@@ -38,7 +38,10 @@ export async function answerFromCatalog(message: string, data: AnswerData): Prom
 
   const quantity = Number(quantities[0][1]);
   if (quantity > 1_000_000) return { text: 'Untuk pesanan di atas 1.000.000 pcs, hubungi admin.' };
-  const price = await data.quote(product.id, quantity);
+  return formatQuote(product, quantity, await data.quote(product.id, quantity));
+}
+
+export function formatQuote(product: Product, quantity: number, price: Quote | null): CatalogReply {
   if (!price) return unavailable;
   const name = product.variant ? `${product.name} (${product.variant})` : product.name;
   const source = { type: 'product' as const, id: product.id, name };
@@ -51,7 +54,7 @@ export async function answerFromCatalog(message: string, data: AnswerData): Prom
   return { text: `${quantity} pcs ${name} × ${rupiah(unitPrice)} = ${rupiah(unitPrice * quantity)}.`, source };
 }
 
-export function tenantAnswerData(db: D1Database, tenantId: string): AnswerData {
+export function tenantAnswerData(db: D1Database, tenantId: string, includeDraftPrice = false): AnswerData {
   return {
     async faqs(question) {
       const { results } = await db.prepare(`SELECT id, title, body FROM knowledge_items
@@ -73,8 +76,8 @@ export function tenantAnswerData(db: D1Database, tenantId: string): AnswerData {
       return db.prepare(`SELECT p.base_price_idr AS basePrice, p.min_order AS minimum,
         (SELECT t.unit_price_idr FROM price_tiers t WHERE t.tenant_id = p.tenant_id AND t.product_id = p.id AND t.min_qty <= ?
           ORDER BY t.min_qty DESC LIMIT 1) AS tierPrice
-        FROM products p WHERE p.tenant_id = ? AND p.id = ? AND p.active = 1 AND p.deleted_at IS NULL`)
-        .bind(quantity, tenantId, productId).first<Quote>();
+        FROM products p WHERE p.tenant_id = ? AND p.id = ? AND (p.active = 1 OR ? = 1) AND p.deleted_at IS NULL`)
+        .bind(quantity, tenantId, productId, Number(includeDraftPrice)).first<Quote>();
     },
   };
 }

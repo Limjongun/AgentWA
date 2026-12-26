@@ -269,27 +269,34 @@ function WorkspaceOverview({ root, path }: { root: string; path: string }) {
 }
 
 function WorkspacePreview({ root, path }: { root: string; path: string }) {
+  const { data: preview, error: previewError } = useApi<{ model: string | null }>(root + '/preview');
   const [question, setQuestion] = useState('');
   const [reply, setReply] = useState<CatalogReply>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !question.trim()) return;
+    if (!preview || busy || !question.trim()) return;
     setBusy(true);
     setError('');
     setReply(undefined);
     try {
-      setReply(await api<CatalogReply>(root + '/preview', { method: 'POST', data: { question } }));
+      setReply(await api<CatalogReply>(root + '/preview', {
+        method: 'POST',
+        data: { question, ...(preview.model ? { engine: 'deepseek' } : {}) },
+      }));
     } catch (failure) { setError(errorText(failure)); }
     finally { setBusy(false); }
   }
   return <div className="account-single"><section className="panel">
     <div className="panel-header"><h2>Uji jawaban</h2></div>
     <form className="account-form" onSubmit={(event) => void submit(event)}>
+      {preview?.model && <p className="account-info">Uji draf dengan DeepSeek V4.1 Flash. Pertanyaan dan judul sumber dikirim ke OpenCode.</p>}
       <label>Pertanyaan pelanggan<textarea required maxLength={400} value={question} onChange={(event) => { setQuestion(event.target.value); setReply(undefined); }} disabled={busy} /></label>
-      <button type="submit" className="button button-primary" disabled={busy || !question.trim()}>{busy ? 'Memeriksa…' : 'Uji pertanyaan'}</button>
-      <Alert>{error}</Alert>
+      <button type="submit" className="button button-primary" disabled={!preview || busy || !question.trim()}>
+        {busy ? 'Memeriksa…' : preview?.model ? 'Uji dengan DeepSeek' : 'Uji pertanyaan'}
+      </button>
+      <Alert>{previewError || error}</Alert>
     </form>
     {reply && <div className="answer-result" role="status"><p>{reply.text}</p>
       {reply.source && <a className="text-link" href={path + (reply.source.type === 'faq' ? '/knowledge' : '/products')}>

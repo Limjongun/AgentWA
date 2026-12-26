@@ -71,4 +71,8 @@ npx wrangler secret put OIDC_CLIENT_SECRET
 
 Jika OAuth app Google masih dalam mode pengujian, tambahkan akun yang akan mencoba AgentWA ke daftar pengguna uji di Google Cloud. Periksa `GET /api/v1/auth/status` untuk memastikan kedua pengaturan terdeteksi. Uji satu login dan logout melalui browser setelah pengaturan tersedia.
 
-Alur Web Chat publik, impor CSV katalog, editor persona AI, inbox operasional, WhatsApp Cloud API, dan inference eksternal dikerjakan di luar perubahan ini.
+## Uji DeepSeek di workspace draf
+
+Untuk menyalakan uji DeepSeek, simpan API key OpenCode sebagai secret `OPENCODE_API_KEY` dan atur `OPENCODE_PREVIEW_WORKSPACE_ID` ke ID workspace draf yang dipilih. Menu **Uji jawaban** untuk pemilik workspace tersebut memakai DeepSeek V4.1 Flash (`deepseek-v4.1-flash`) melalui OpenCode API. Pertanyaan, judul, dan kata pencarian dikirim untuk memilih sumber. Isi FAQ dan perhitungan harga tetap berasal dari D1. Endpoint OpenCode API memakai saldo Console.
+
+Alur pengujian ini terpisah dari Web Chat publik, inbox operasional, dan WhatsApp Cloud API.
