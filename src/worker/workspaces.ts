@@ -7,6 +7,7 @@ import { answerFromCatalog, tenantAnswerData } from './replies';
 import { OPEN_CODE_MODEL, chooseReference, openCodePreviewKey } from './opencode';
 import { WORKERS_AI_MODEL, chooseWorkersAiReference, workersAiForPreview } from './workers-ai';
 import { answerFromDrafts } from './draft-preview';
+import { answerCustomerMessage } from './conversation';
 import type { PreviewConfiguration } from '../shared/catalog';
 
 const workspaceFields = 't.id, t.slug, t.name, t.status, m.role';
@@ -140,14 +141,17 @@ tenantRoutes.post('/preview', async (c) => {
   if (engine === 'workers-ai') {
     const ai = workersAiForPreview(c.env, workspace);
     if (!ai) throw new ApiError(503, 'workers_ai_preview_unavailable', 'Uji Workers AI belum tersedia untuk workspace ini.');
-    return c.json(await answerFromDrafts(c.env.DB, workspace.id, (prompt, records) => chooseWorkersAiReference(ai, prompt, records), question));
+    return c.json(await answerCustomerMessage(question, (message) =>
+      answerFromDrafts(c.env.DB, workspace.id, (prompt, records) => chooseWorkersAiReference(ai, prompt, records), message)));
   }
   if (engine === 'deepseek') {
     const key = openCodePreviewKey(c.env, workspace);
     if (!key) throw new ApiError(503, 'opencode_preview_unavailable', 'Uji DeepSeek belum tersedia untuk workspace ini.');
-    return c.json(await answerFromDrafts(c.env.DB, workspace.id, (prompt, records) => chooseReference(key, prompt, records), question));
+    return c.json(await answerCustomerMessage(question, (message) =>
+      answerFromDrafts(c.env.DB, workspace.id, (prompt, records) => chooseReference(key, prompt, records), message)));
   }
-  return c.json(await answerFromCatalog(question, tenantAnswerData(c.env.DB, workspace.id)));
+  return c.json(await answerCustomerMessage(question, (message) =>
+    answerFromCatalog(message, tenantAnswerData(c.env.DB, workspace.id))));
 });
 
 tenantRoutes.get('/profile', async (c) => {

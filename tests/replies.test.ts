@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { answerFromCatalog, type AnswerData } from '../src/worker/replies';
+import { answerCustomerMessage } from '../src/worker/conversation';
 
 const data: AnswerData = {
   async faqs(question) {
@@ -35,4 +36,31 @@ test('resolves the actual FAQ and gives no unsupported answers', async () => {
   for (const question of ['Apakah ada diskon khusus?', 'Stok 25 kaos 30s berapa?', 'Bisa jadwalkan kunjungan?']) {
     assert.equal((await answerFromCatalog(question, data)).source, undefined, question);
   }
+});
+
+test('answers greetings and thanks without calling the catalog or a model', async () => {
+  for (const [question, text] of [
+    ['Hai', 'Halo! Ada yang bisa saya bantu?'],
+    ['Halo, Kak! 👋', 'Halo! Ada yang bisa saya bantu?'],
+    ['Selamat sore', 'Selamat sore! Ada yang bisa saya bantu?'],
+    ['Assalamualaikum', 'Waalaikumsalam! Ada yang bisa saya bantu?'],
+    ['Makasih min 🙏', 'Sama-sama!'],
+    ['Good morning!', 'Good morning! How can I help?'],
+  ]) {
+    assert.deepEqual(await answerCustomerMessage(question, async () => assert.fail('Unexpected lookup')), { text });
+  }
+});
+
+test('keeps the question and its verified source when the customer opens with a greeting', async () => {
+  const result = await answerCustomerMessage('Halo, berapa harga 100 label QR?', async (question) => {
+    assert.equal(question, 'berapa harga 100 label QR?');
+    return { text: 'Ukuran 40 × 20 mm atau 50 × 30 mm?', source: { type: 'product', name: 'Label QR', id: 'qr' } };
+  });
+  assert.deepEqual(result, {
+    text: 'Halo! Ukuran 40 × 20 mm atau 50 × 30 mm?', source: { type: 'product', name: 'Label QR', id: 'qr' },
+  });
+  await answerCustomerMessage('Halogen ada?', async (question) => {
+    assert.equal(question, 'Halogen ada?');
+    return { text: 'Ada.' };
+  });
 });

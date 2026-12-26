@@ -339,7 +339,7 @@ function WorkspacePreview({ root, path }: { root: string; path: string }) {
     <section className="panel">
       <div className="panel-header"><div><h2>Uji jawaban</h2><p>Ajukan pertanyaan seperti yang ditulis pelanggan.</p></div></div>
       <form className="account-form" onSubmit={(event) => void submit(event)}>
-        {preview?.engine === 'workers-ai' && <p className="account-info">Uji draf dengan Gemma 4 26B di Workers AI. Model memilih sumber, lalu AgentWA mengambil jawaban dan harga dari D1.</p>}
+        {preview?.engine === 'workers-ai' && <p className="account-info">AgentWA membalas sapaan langsung dan memakai Gemma 4 26B untuk mencari jawaban dari katalog dan FAQ draf.</p>}
         {preview?.engine === 'deepseek' && <p className="account-info">Uji draf dengan DeepSeek V4.1 Flash. Pertanyaan, judul sumber, dan kata pencarian dikirim ke OpenCode.</p>}
         {preview && !preview.model && <p className="field-help">Gunakan pertanyaan FAQ yang sudah terbit, atau sertakan nama produk dan jumlah untuk mengecek harga.</p>}
         <label>Pertanyaan pelanggan<textarea required maxLength={400} value={question} onChange={(event) => { setQuestion(event.target.value); setReply(undefined); }} disabled={busy} />
