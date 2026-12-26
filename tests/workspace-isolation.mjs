@@ -82,6 +82,8 @@ try {
   const oauth = new URL(login.headers.get('location'));
   const state = oauth.searchParams.get('state');
   assert.equal(oauth.origin, 'https://accounts.google.com');
+  assert.equal(oauth.searchParams.get('redirect_uri'), origin + '/api/v1/auth/google/callback');
+  assert.equal(oauth.searchParams.get('prompt'), 'select_account');
   assert.equal(oauth.searchParams.get('code_challenge_method'), 'S256');
   assert.ok(oauth.searchParams.get('nonce'));
   const oidcCookie = login.headers.get('Set-Cookie').split(';')[0];

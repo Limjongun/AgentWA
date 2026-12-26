@@ -33,7 +33,7 @@ function AccountHeader({ account }: { account?: Account }) {
     </div><Alert>{error}</Alert></header>;
 }
 
-function Login() {
+function GoogleAccess({ registering }: { registering: boolean }) {
   const { data, error } = useApi<{ googleEnabled: boolean }>('/auth/status');
   useEffect(() => {
     const controller = new AbortController();
@@ -44,11 +44,15 @@ function Login() {
   }, []);
   return <div className="public-shell"><AccountHeader /><main className="account-centered">
     <section className="panel account-card">
-      <h1>Masuk ke AgentWA</h1>
+      <h1>{registering ? 'Daftar AgentWA' : 'Masuk ke AgentWA'}</h1>
+      {registering && <p>Akun AgentWA dibuat saat pertama kali Anda masuk dengan Google.</p>}
       <Alert>{new URLSearchParams(location.search).has('error') ? 'Login gagal atau kedaluwarsa. Coba masuk lagi.' : error}</Alert>
       {data?.googleEnabled
-        ? <a className="button button-primary" href="/api/v1/auth/google">Masuk dengan Google <ArrowRight size={16} /></a>
+        ? <a className="button button-primary" href="/api/v1/auth/google">
+          {registering ? 'Daftar dengan Google' : 'Masuk dengan Google'} <ArrowRight size={16} />
+        </a>
         : !error && <p role="status">{data ? 'Login Google belum tersedia.' : 'Memeriksa ketersediaan login…'}</p>}
+      <a className="text-link" href={registering ? '/login' : '/register'}>{registering ? 'Sudah punya akun? Masuk' : 'Belum punya akun? Daftar'}</a>
     </section>
   </main></div>;
 }
@@ -332,5 +336,5 @@ function AccountArea({ path }: { path: string }) {
 }
 
 export function AccountPage({ path }: { path: string }) {
-  return path === '/login' ? <Login /> : <AccountArea path={path} />;
+  return path === '/login' || path === '/register' ? <GoogleAccess registering={path === '/register'} /> : <AccountArea path={path} />;
 }

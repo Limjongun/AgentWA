@@ -4,7 +4,7 @@ Web SaaS layanan pelanggan UMKM dari blueprint CSai. React, Vite, TypeScript, Ho
 
 ## Workspace dan hak akses
 
-- `/login` membuka login Google dan `/workspaces` menampilkan workspace milik akun yang sedang masuk.
+- `/login` dan `/register` memakai akun Google yang sama. Login pertama membuat akun AgentWA, lalu `/workspaces` menampilkan workspace akun tersebut.
 - Owner membuat workspace, menyunting profil, mengelola FAQ dan katalog, serta membagikan undangan agent. Undangan ditujukan ke email akun Google tertentu, berlaku 24 jam, dan hanya bisa digunakan sekali.
 - Agent dapat membuka workspace yang mengundangnya. FAQ, katalog, profil bisnis, dan tim hanya bisa diakses owner. Satu akun dapat memegang peran berbeda di beberapa workspace.
 - FAQ baru berstatus draf dan memiliki pengaturan visibilitas. Katalog mendukung harga, stok, minimum pesanan, alias, dan harga bertingkat. Hapus produk mengarsipkan produk dan mempertahankan SKU untuk riwayat katalog.

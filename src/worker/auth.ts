@@ -76,7 +76,7 @@ auth.get('/google', async (c) => {
   const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   url.search = new URLSearchParams({
     client_id: clientId, redirect_uri: new URL(CALLBACK, c.req.url).href,
-    response_type: 'code', scope: 'openid email', state, nonce,
+    response_type: 'code', scope: 'openid email', prompt: 'select_account', state, nonce,
     code_challenge: await hash(verifier), code_challenge_method: 'S256',
   }).toString();
   setCookie(c, OAUTH, state, { ...COOKIE_OPTIONS, maxAge: OAUTH_SECONDS });

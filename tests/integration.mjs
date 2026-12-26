@@ -15,7 +15,7 @@ await json('/api/v1/tenants/unauthenticated/overview', undefined, 401);
 await json('/api/demo', undefined, 410);
 await json('/api/demo/chat', { method: 'POST' }, 410);
 await json('/api/not-a-route', { headers: { 'Sec-Fetch-Mode': 'navigate' } }, 404);
-for (const path of ['/', '/login', '/workspaces', '/app/sablon-jaya', '/c/sablon-jaya']) {
+for (const path of ['/', '/login', '/register', '/workspaces', '/app/sablon-jaya', '/c/sablon-jaya']) {
   const response = await fetch(base + path, { headers: { 'Sec-Fetch-Mode': 'navigate' } });
   assert.equal(response.status, 200, path);
   assert.match(await response.text(), /<div id="root">/);
