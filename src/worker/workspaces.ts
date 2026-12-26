@@ -82,18 +82,37 @@ tenantRoutes.use('*', async (c, next) => {
 tenantRoutes.get('/', (c) => c.json(c.get('workspace')));
 tenantRoutes.get('/overview', async (c) => {
   ownerOnly(c);
-  const summary = await c.env.DB.prepare(`SELECT public_profile_json AS profile,
-    (SELECT COUNT(*) FROM products p WHERE p.tenant_id = t.id AND p.active = 1 AND p.deleted_at IS NULL) AS activeProducts,
-    (SELECT COUNT(*) FROM knowledge_items k WHERE k.tenant_id = t.id AND k.kind = 'faq'
-      AND k.published = 1 AND k.visibility = 'public') AS publicFaqs
-    FROM tenants t WHERE t.id = ?`).bind(c.get('workspace').id)
-    .first<{ profile: string; activeProducts: number; publicFaqs: number }>();
+  const workspace = c.get('workspace');
+  const summary = await c.env.DB.prepare(`WITH product_counts AS (
+      SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE active = 1) AS active
+      FROM products WHERE tenant_id = ?1 AND deleted_at IS NULL
+    ), faq_counts AS (
+      SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE published = 0) AS draft,
+        COUNT(*) FILTER (WHERE published = 1 AND visibility = 'public') AS public
+      FROM knowledge_items WHERE tenant_id = ?1 AND kind = 'faq'
+    )
+    SELECT t.public_profile_json AS profile, p.total AS totalProducts, p.active AS activeProducts,
+      f.total AS totalFaqs, f.draft AS draftFaqs, f.public AS publicFaqs,
+      (SELECT COUNT(*) FROM memberships WHERE tenant_id = ?1) AS teamSize
+    FROM tenants t CROSS JOIN product_counts p CROSS JOIN faq_counts f WHERE t.id = ?1`).bind(workspace.id)
+    .first<{ profile: string; totalProducts: number; activeProducts: number;
+      totalFaqs: number; draftFaqs: number; publicFaqs: number; teamSize: number }>();
   if (!summary) notFound();
   const profile = publicProfile.safeParse(JSON.parse(summary.profile));
   return c.json({
     profileReady: profile.success && Boolean(profile.data.contact),
+    profileFields: {
+      description: profile.success && Boolean(profile.data.description),
+      contact: profile.success && Boolean(profile.data.contact),
+      hours: profile.success && Boolean(profile.data.hours),
+    },
+    totalProducts: summary.totalProducts,
     activeProducts: summary.activeProducts,
+    totalFaqs: summary.totalFaqs,
+    draftFaqs: summary.draftFaqs,
     publicFaqs: summary.publicFaqs,
+    teamSize: summary.teamSize,
+    previewModel: openCodePreviewKey(c.env, workspace) ? OPEN_CODE_MODEL : null,
   });
 });
 

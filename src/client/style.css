@@ -48,7 +48,7 @@ button:disabled { cursor: default; }
 .text-link { color: var(--accent-dark); text-decoration: underline; text-underline-offset: 3px; }
 .text-link:hover { color: var(--navy); }
 .page-intro { margin-bottom: 18px; }
-.page-intro h1, .not-found h1 { font-size: clamp(26px, 4vw, 35px); letter-spacing: -.035em; line-height: 1.17; overflow-wrap: anywhere; }
+.page-intro h1 { font-size: clamp(26px, 4vw, 35px); letter-spacing: -.035em; line-height: 1.17; overflow-wrap: anywhere; }
 select, input, textarea { border: 1px solid var(--field-border); border-radius: 8px; padding: 8px 10px; color: var(--ink); background: var(--surface); }
 input::placeholder, textarea::placeholder { color: var(--subtle); opacity: 1; }
 input[type="checkbox"] { accent-color: var(--accent); width: 17px; height: 17px; flex: none; }
@@ -62,4 +62,12 @@ input[type="checkbox"] { accent-color: var(--accent); width: 17px; height: 17px;
 .public-header > div { width: min(100% - 36px, 1060px); min-height: 62px; margin: auto; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .public-header .button-secondary { color: var(--on-navy); background: var(--navy); border-color: var(--on-navy-border); }
 .public-header .button-secondary:not(:disabled):hover { background: var(--navy-lift); }
-.not-found { display: grid; justify-items: start; gap: 12px; max-width: 600px; margin: auto; padding: 50px 18px; }
+
+@keyframes page-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .button { transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease; }
+}

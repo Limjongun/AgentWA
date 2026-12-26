@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  ArrowRight, BookOpen, Boxes, Building2, Check, ChevronRight, FlaskConical, LayoutDashboard, LogOut, Plus, Users,
+  ArrowRight, BookOpen, Boxes, Building2, Check, ChevronRight, FlaskConical, LayoutDashboard, LogOut, MailCheck,
+  MessageSquareText, Plus, Users,
 } from 'lucide-react';
 import { Alert, api, errorText, RequestError, useApi } from './account-api';
 import { CatalogEditor, FaqEditor } from './editors';
@@ -14,6 +15,11 @@ type Workspace = { id: string; slug: string; name: string; status: 'active' | 'd
 type Account = { identity: { id: string; email: string }; workspaces: Workspace[] };
 type Profile = { name: string; description: string; contact: string; hours: string };
 type Member = { id: string; email: string; role: Role };
+type Overview = {
+  profileFields: { description: boolean; contact: boolean; hours: boolean };
+  totalProducts: number; activeProducts: number; totalFaqs: number; draftFaqs: number;
+  publicFaqs: number; teamSize: number; previewModel: string | null;
+};
 const inviteKey = 'agentwa.pendingInvite';
 
 function AccountHeader({ account }: { account?: Account }) {
@@ -61,8 +67,8 @@ function GoogleAccess({ registering }: { registering: boolean }) {
           <div className="access-intro">
             <h1 id="access-title">{registering ? 'Daftar AgentWA' : 'Masuk ke AgentWA'}</h1>
             <p>{registering
-              ? 'Akun AgentWA dibuat saat pertama kali Anda masuk dengan Google.'
-              : 'Buka workspace bisnis Anda dengan akun Google.'}</p>
+              ? 'Masuk dengan Google untuk membuat akun AgentWA dan menyiapkan workspace pertama Anda.'
+              : 'Buka workspace bisnis Anda atau terima undangan tim dengan akun Google.'}</p>
           </div>
           <Alert>{accessError}</Alert>
           <div className="access-provider">
@@ -99,6 +105,7 @@ function Join({ account }: { account: Account }) {
     }
   }
   return <main className="account-centered"><section className="panel account-card">
+    <span className="account-glyph"><MailCheck size={23} aria-hidden="true" /></span>
     <h1>Undangan workspace</h1><p>{token ? `Terima sebagai ${account.identity.email}.` : 'Buka tautan undangan dari pemilik workspace.'}</p>
     <Alert>{error}</Alert>
     {token && <button className="button button-primary" disabled={pending} onClick={() => void accept()}>Terima undangan <ArrowRight size={16} /></button>}
@@ -127,13 +134,18 @@ function WorkspaceList({ account }: { account: Account }) {
     }
   }
   return <main className="account-layout">
-    <div className="page-intro account-title"><h1>Workspace Anda</h1>
+    <div className="page-intro account-title directory-title"><div><h1>Workspace Anda</h1>
+      <p>{account.workspaces.length ? 'Pilih bisnis yang ingin Anda kelola.' : 'Mulai dengan membuat ruang kerja untuk bisnis Anda.'}</p>
+    </div>
       {!creating && <button className="button button-primary" onClick={() => setCreating(true)}><Plus size={16} /> Buat workspace</button>}
     </div>
-    <div className={creating && account.workspaces.length > 0 ? 'account-grid' : 'account-single'}>
-      {account.workspaces.length > 0 && <section className="panel" aria-label="Workspace yang dapat diakses">
-        {account.workspaces.map((workspace) => <a key={workspace.id} className="account-workspace" href={'/app/' + workspace.id}>
-          <Building2 size={18} aria-hidden="true" /><strong>{workspace.name}</strong><small>{workspace.role === 'owner' ? 'Pemilik' : 'Agent'}</small><ChevronRight size={16} />
+    <div className={creating ? (account.workspaces.length > 0 ? 'account-grid' : 'account-single') : undefined}>
+      {account.workspaces.length > 0 && <section className={'workspace-directory' + (creating ? ' directory-with-form' : '')} aria-label="Workspace yang dapat diakses">
+        {account.workspaces.map((workspace) => <a key={workspace.id} className="account-workspace panel" href={'/app/' + workspace.id}>
+          <span className="account-glyph"><Building2 size={21} aria-hidden="true" /></span>
+          <span className="directory-name"><strong>{workspace.name}</strong><small>{workspace.role === 'owner' ? 'Pemilik' : 'Agent'}</small></span>
+          <span className={'state-label' + (workspace.status === 'active' ? ' state-active' : '')}>{workspace.status === 'active' ? 'Aktif' : 'Draf'}</span>
+          <ChevronRight size={16} aria-hidden="true" />
         </a>)}
       </section>}
       {creating && <section className="panel"><div className="panel-header"><h2>Workspace baru</h2></div>
@@ -143,7 +155,8 @@ function WorkspaceList({ account }: { account: Account }) {
             setName(value);
             if (!editedSlug) setSlug(value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').slice(0, 48).replace(/^-+|-+$/g, ''));
           }} /></label>
-          <label>Slug workspace<input required minLength={3} maxLength={48} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={slug} onChange={(event) => { setEditedSlug(true); setSlug(event.target.value); }} /></label>
+          <label>Slug workspace<input required minLength={3} maxLength={48} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={slug} onChange={(event) => { setEditedSlug(true); setSlug(event.target.value); }} />
+            <small className="field-help">Pakai huruf kecil, angka, dan tanda hubung.</small></label>
           <Alert>{error}</Alert>
           <div className="row-actions">
             <button className="button button-primary" disabled={busy} type="submit">{busy ? 'Membuat…' : 'Buat workspace'}</button>
@@ -179,8 +192,12 @@ function ProfileForm({ profile, root, onRename }: { profile: Profile; root: stri
   return <form className="account-form" onSubmit={(event) => void submit(event)}>
     <label>Nama bisnis<input required minLength={2} maxLength={100} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
     <label>Deskripsi bisnis<textarea maxLength={1000} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label>
-    <label>Kontak admin<input maxLength={120} value={draft.contact} onChange={(event) => setDraft({ ...draft, contact: event.target.value })} /></label>
-    <label>Jam operasional<input maxLength={180} value={draft.hours} onChange={(event) => setDraft({ ...draft, hours: event.target.value })} /></label>
+    <div className="profile-contact-fields">
+      <label>Kontak admin<input maxLength={120} value={draft.contact} onChange={(event) => setDraft({ ...draft, contact: event.target.value })} />
+        <small className="field-help">Isi email atau nomor yang dipakai untuk melayani pelanggan.</small></label>
+      <label>Jam operasional<input maxLength={180} value={draft.hours} onChange={(event) => setDraft({ ...draft, hours: event.target.value })} />
+        <small className="field-help">Sertakan hari layanan dan zona waktu.</small></label>
+    </div>
     <Alert>{error}</Alert>{saved && <p className="account-info" role="status">Profil tersimpan.</p>}
     <button className="button button-primary" disabled={busy} type="submit">Simpan profil</button>
   </form>;
@@ -188,7 +205,7 @@ function ProfileForm({ profile, root, onRename }: { profile: Profile; root: stri
 
 function ProfileEditor({ root, onRename }: { root: string; onRename: (name: string) => void }) {
   const { data, error } = useApi<Profile>(root + '/profile');
-  return <section className="panel"><div className="panel-header"><h2>Profil bisnis</h2></div>
+  return <section className="panel"><div className="panel-header"><div><h2>Profil bisnis</h2><p>Informasi dasar usaha yang dikelola di workspace ini.</p></div></div>
     <Alert>{error}</Alert>{data ? <ProfileForm root={root} profile={data} onRename={onRename} /> : !error && <p className="account-body">Memuat profil…</p>}
   </section>;
 }
@@ -223,11 +240,13 @@ function TeamEditor({ root }: { root: string }) {
     } catch (error) { setFailure(errorText(error)); }
     finally { setBusy(false); }
   }
-  return <section className="panel"><div className="panel-header"><h2>Tim workspace</h2></div>
+  return <section className="panel"><div className="panel-header"><div><h2>Tim workspace</h2><p>Kelola anggota dan undangan dengan akun Google.</p></div>
+    {data && <span className="state-label">{data.members.length} anggota</span>}</div>
     <Alert>{error || failure}</Alert>
     {!data && !error && <p className="account-body" role="status">Memuat anggota…</p>}
     {data?.members.map((member) => <div className="team-row" key={member.id}>
-      <div><strong>{member.email}</strong><small>{member.role === 'owner' ? 'Pemilik' : 'Agent'}</small></div>
+      <div className="member-details"><span className="account-glyph" aria-hidden="true">{member.email.slice(0, 1).toUpperCase()}</span>
+        <div><strong>{member.email}</strong><small>{member.role === 'owner' ? 'Pemilik' : 'Agent'}</small></div></div>
       {member.role === 'agent' && <button className="button button-secondary" disabled={busy} onClick={() => void remove(member)}>Cabut akses</button>}
     </div>)}
     <details className="team-invite"><summary>Undang agent</summary>
@@ -250,22 +269,50 @@ const accountTabs = [
 ];
 
 function WorkspaceOverview({ root, path }: { root: string; path: string }) {
-  const { data, error } = useApi<{ profileReady: boolean; activeProducts: number; publicFaqs: number }>(root + '/overview');
-  return <section className="panel">
-    <div className="panel-header"><h2>Kesiapan workspace</h2></div>
-    <Alert>{error}</Alert>
-    {!data && !error && <p className="account-body" role="status">Memuat ringkasan…</p>}
-    {data && <ul className="setup-list">
-      {[
-        { name: 'Profil bisnis', link: '/profile', done: data.profileReady, detail: data.profileReady ? 'Kontak admin tersedia' : 'Tambahkan kontak admin' },
-        { name: 'Katalog', link: '/products', done: data.activeProducts > 0, detail: data.activeProducts ? `${data.activeProducts} produk aktif` : 'Tambahkan atau aktifkan produk' },
-        { name: 'FAQ', link: '/knowledge', done: data.publicFaqs > 0, detail: data.publicFaqs ? `${data.publicFaqs} FAQ terbit untuk pelanggan` : 'Terbitkan jawaban yang boleh dilihat pelanggan' },
-      ].map((item) => <li key={item.link}><a href={path + item.link}>
-        <span className={'setup-marker' + (item.done ? ' setup-done' : '')} aria-hidden="true">{item.done && <Check size={14} />}</span>
-        <span><strong>{item.name}</strong><small>{item.detail}</small></span><ChevronRight size={16} aria-hidden="true" />
-      </a></li>)}
-    </ul>}
-  </section>;
+  const { data, error } = useApi<Overview>(root + '/overview');
+  if (!data) return <section className="panel">{error ? <Alert>{error}</Alert> : <p className="account-body" role="status">Memuat ringkasan…</p>}</section>;
+
+  const privateFaqs = data.totalFaqs - data.publicFaqs - data.draftFaqs;
+  const stats = [
+    { name: 'Produk', count: data.totalProducts, subtitle: `${data.activeProducts} aktif · ${data.totalProducts - data.activeProducts} draf`, link: 'products', icon: Boxes },
+    { name: 'FAQ', count: data.totalFaqs, subtitle: `${data.publicFaqs} publik terbit · ${data.draftFaqs} draf` + (privateFaqs ? ` · ${privateFaqs} terbatas` : ''), link: 'knowledge', icon: BookOpen },
+    { name: 'Anggota', count: data.teamSize, subtitle: 'Pemilik dan agent', link: 'team', icon: Users },
+  ];
+  const fields = [
+    { name: 'Deskripsi bisnis', done: data.profileFields.description },
+    { name: 'Kontak admin', done: data.profileFields.contact },
+    { name: 'Jam operasional', done: data.profileFields.hours },
+  ];
+  const complete = fields.filter(({ done }) => done).length;
+  return <div className="workspace-overview">
+    <section aria-labelledby="workspace-summary-title">
+      <h2 id="workspace-summary-title" className="workspace-section-heading">Ringkasan data</h2>
+      <div className="summary-grid">{stats.map(({ name, count, subtitle, link, icon: Icon }) => <a className="panel summary-tile" href={path + '/' + link} key={link}>
+        <span className="summary-tile-head"><span className="account-glyph"><Icon size={20} aria-hidden="true" /></span>
+          <ArrowRight size={17} aria-hidden="true" /></span>
+        <strong>{count} <span>{name}</span></strong><small>{subtitle}</small>
+      </a>)}</div>
+    </section>
+    <div className="overview-panels">
+      <section className="panel">
+        <div className="panel-header"><div><h2>Kelengkapan profil</h2><p>{complete} dari {fields.length} bagian terisi</p></div></div>
+        <div className="profile-progress"><progress aria-label="Bagian profil yang terisi" value={complete} max={fields.length} /></div>
+        <ul className="profile-checklist">{fields.map(({ name, done }) => <li key={name}>
+          <span className={'setup-marker' + (done ? ' setup-done' : '')} aria-hidden="true">{done && <Check size={14} />}</span>
+          <strong>{name}</strong><small>{done ? 'Terisi' : 'Belum diisi'}</small>
+        </li>)}</ul>
+        <a className="text-link panel-link" href={path + '/profile'}>Buka profil <ArrowRight size={15} aria-hidden="true" /></a>
+      </section>
+      <section className="panel overview-preview">
+        <span className="account-glyph"><FlaskConical size={22} aria-hidden="true" /></span>
+        <h2>Periksa jawaban pelanggan</h2>
+        <p>{data.previewModel
+          ? 'Uji pertanyaan dengan mode DeepSeek dan lihat sumber jawaban dari data draf.'
+          : 'Coba pertanyaan dari katalog aktif atau FAQ publik yang terbit, lalu periksa sumbernya.'}</p>
+        <a className="button button-primary" href={path + '/preview'}>Buka uji jawaban <ArrowRight size={16} aria-hidden="true" /></a>
+      </section>
+    </div>
+  </div>;
 }
 
 function WorkspacePreview({ root, path }: { root: string; path: string }) {
@@ -288,22 +335,32 @@ function WorkspacePreview({ root, path }: { root: string; path: string }) {
     } catch (failure) { setError(errorText(failure)); }
     finally { setBusy(false); }
   }
-  return <div className="account-single"><section className="panel">
-    <div className="panel-header"><h2>Uji jawaban</h2></div>
-    <form className="account-form" onSubmit={(event) => void submit(event)}>
-      {preview?.model && <p className="account-info">Uji draf dengan DeepSeek V4.1 Flash. Pertanyaan dan judul sumber dikirim ke OpenCode.</p>}
-      <label>Pertanyaan pelanggan<textarea required maxLength={400} value={question} onChange={(event) => { setQuestion(event.target.value); setReply(undefined); }} disabled={busy} /></label>
-      <button type="submit" className="button button-primary" disabled={!preview || busy || !question.trim()}>
-        {busy ? 'Memeriksa…' : preview?.model ? 'Uji dengan DeepSeek' : 'Uji pertanyaan'}
-      </button>
-      <Alert>{previewError || error}</Alert>
-    </form>
-    {reply && <div className="answer-result" role="status"><p>{reply.text}</p>
-      {reply.source && <a className="text-link" href={path + (reply.source.type === 'faq' ? '/knowledge' : '/products')}>
-        {reply.source.type === 'faq' ? 'Lihat di FAQ' : 'Lihat di katalog'} <ArrowRight size={14} />
-      </a>}
-    </div>}
-  </section></div>;
+  return <div className="preview-layout">
+    <section className="panel">
+      <div className="panel-header"><div><h2>Uji jawaban</h2><p>Ajukan pertanyaan seperti yang ditulis pelanggan.</p></div></div>
+      <form className="account-form" onSubmit={(event) => void submit(event)}>
+        {preview?.model && <p className="account-info">Uji draf dengan DeepSeek V4.1 Flash. Pertanyaan, judul sumber, dan kata pencarian dikirim ke OpenCode.</p>}
+        {preview && !preview.model && <p className="field-help">Gunakan pertanyaan FAQ yang sudah terbit, atau sertakan nama produk dan jumlah untuk mengecek harga.</p>}
+        <label>Pertanyaan pelanggan<textarea required maxLength={400} value={question} onChange={(event) => { setQuestion(event.target.value); setReply(undefined); }} disabled={busy} />
+          <small className="field-help preview-counter">{question.length}/400 karakter</small></label>
+        <button type="submit" className="button button-primary" disabled={!preview || busy || !question.trim()}>
+          {busy ? 'Memeriksa…' : preview?.model ? 'Uji dengan DeepSeek' : 'Uji pertanyaan'}
+        </button>
+        <Alert>{previewError || error}</Alert>
+      </form>
+    </section>
+    <section className="panel preview-output" aria-busy={busy}>
+      <div className="panel-header"><h2>Hasil pengujian</h2></div>
+      {reply ? <div className="answer-result" role="status"><p>{reply.text}</p>
+        {reply.source && <div className="answer-source"><small>{reply.source.type === 'faq' ? 'Sumber FAQ' : 'Sumber katalog'}</small>
+          <a className="text-link" href={path + (reply.source.type === 'faq' ? '/knowledge' : '/products')}>
+            {reply.source.name} <ArrowRight size={14} aria-hidden="true" />
+          </a></div>}
+      </div> : <div className="preview-empty"><span className="account-glyph"><MessageSquareText size={22} aria-hidden="true" /></span>
+        <p role="status">{busy ? 'Menyiapkan jawaban…' : 'Jawaban dan sumbernya akan muncul di sini.'}</p>
+      </div>}
+    </section>
+  </div>;
 }
 
 function WorkspaceHome({ workspace, section, onRename }: { workspace: Workspace; section: string; onRename: (name: string) => void }) {
@@ -311,20 +368,28 @@ function WorkspaceHome({ workspace, section, onRename }: { workspace: Workspace;
   const root = '/tenants/' + workspace.id;
   const canManage = workspace.role === 'owner';
   const found = accountTabs.some((tab) => tab.slug === section);
-  return <main className="account-layout">
-    <a className="text-link account-back" href="/workspaces">Workspace Anda <ChevronRight size={15} /></a>
-    <div className="page-intro"><h1>{workspace.name}</h1></div>
-    {canManage && <nav className="account-tabs" aria-label="Menu workspace">{accountTabs.map(({ slug, label, icon: Icon }) =>
-      <a key={slug} href={path + (slug ? '/' + slug : '')} aria-current={section === slug ? 'page' : undefined}><Icon size={16} />{label}</a>)}</nav>}
-    {!found && <section className="panel account-body">Halaman tidak ditemukan.</section>}
-    {!canManage && found && section !== '' && <section className="panel account-body">Halaman ini hanya tersedia untuk pemilik workspace.</section>}
-    {section === '' && (canManage ? <WorkspaceOverview root={root} path={path} />
-      : <section className="panel account-body">Anda bergabung sebagai agent.</section>)}
-    {canManage && section === 'knowledge' && <FaqEditor root={root} />}
-    {canManage && section === 'products' && <CatalogEditor root={root} />}
-    {canManage && section === 'preview' && <WorkspacePreview root={root} path={path} />}
-    {canManage && section === 'profile' && <ProfileEditor root={root} onRename={onRename} />}
-    {canManage && section === 'team' && <TeamEditor root={root} />}
+  return <main className="account-layout workspace-shell">
+    <div className="workspace-hero">
+      <a className="workspace-back" href="/workspaces">Workspace Anda <ChevronRight size={15} aria-hidden="true" /></a>
+      <div className="workspace-hero-title"><h1>{workspace.name}</h1>
+        <span className={'state-label' + (workspace.status === 'active' ? ' state-active' : '')}>{workspace.status === 'active' ? 'Aktif' : 'Draf'}</span>
+      </div>
+    </div>
+    <div className={canManage ? 'workspace-body' : undefined}>
+      {canManage && <nav className="panel account-tabs" aria-label="Menu workspace">{accountTabs.map(({ slug, label, icon: Icon }) =>
+        <a key={slug} href={path + (slug ? '/' + slug : '')} aria-current={section === slug ? 'page' : undefined}><Icon size={18} aria-hidden="true" />{label}</a>)}</nav>}
+      <div className="workspace-content">
+        {!found && <section className="panel account-body"><h2>Halaman tidak ditemukan</h2><a className="text-link panel-link" href={path}>Kembali ke ringkasan</a></section>}
+        {!canManage && found && section !== '' && <section className="panel account-body">Halaman ini hanya tersedia untuk pemilik workspace.</section>}
+        {section === '' && (canManage ? <WorkspaceOverview root={root} path={path} />
+          : <section className="panel account-body">Anda bergabung sebagai agent.</section>)}
+        {canManage && section === 'knowledge' && <FaqEditor root={root} />}
+        {canManage && section === 'products' && <CatalogEditor root={root} />}
+        {canManage && section === 'preview' && <WorkspacePreview root={root} path={path} />}
+        {canManage && section === 'profile' && <ProfileEditor root={root} onRename={onRename} />}
+        {canManage && section === 'team' && <TeamEditor root={root} />}
+      </div>
+    </div>
   </main>;
 }
 
@@ -353,14 +418,20 @@ function AccountArea({ path }: { path: string }) {
   }, [path]);
   const [, , id, ...segments] = path.split('/');
   const workspace = account?.workspaces.find((item) => item.id === id || item.slug === id);
-  return <div className="public-shell"><AccountHeader account={account} />
-    {!account ? <main className="account-layout">{error ? <Alert>{error}</Alert> : <p role="status">Memuat workspace…</p>}</main>
+  return <div className="public-shell account-surface"><AccountHeader account={account} />
+    {!account ? <main className="account-layout account-single"><section className="panel">
+      {error ? <Alert>{error}</Alert> : <p className="account-body account-loading" role="status">Memuat workspace…</p>}
+    </section></main>
       : path === '/workspaces' ? <WorkspaceList account={account} />
       : path === '/join' ? <Join account={account} />
       : workspace ? <WorkspaceHome workspace={workspace} section={segments.join('/')} onRename={(name) => {
         setAccount((current) => current && { ...current, workspaces: current.workspaces.map((entry) => entry.id === workspace.id ? { ...entry, name } : entry) });
       }} />
-      : <main className="account-layout"><h1>Workspace tidak ditemukan</h1><a className="text-link account-back" href="/workspaces">Lihat workspace Anda</a></main>}
+      : <main className="account-centered"><section className="panel account-card">
+        <span className="account-glyph"><Building2 size={23} aria-hidden="true" /></span>
+        <h1>Workspace tidak ditemukan</h1><p>Cek daftar workspace yang bisa Anda akses.</p>
+        <a className="button button-primary" href="/workspaces">Lihat workspace Anda <ArrowRight size={16} aria-hidden="true" /></a>
+      </section></main>}
   </div>;
 }
 

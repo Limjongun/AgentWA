@@ -102,7 +102,9 @@ try {
   const alpha = '/tenants/' + workspaceA.id;
   const beta = '/tenants/' + workspaceB.id;
   assert.deepEqual((await request(A, 'GET', alpha + '/overview', 200)).body, {
-    profileReady: false, activeProducts: 0, publicFaqs: 0,
+    profileReady: false, profileFields: { description: false, contact: false, hours: false },
+    totalProducts: 0, activeProducts: 0, totalFaqs: 0, draftFaqs: 0, publicFaqs: 0,
+    teamSize: 1, previewModel: null,
   });
   await request(A, 'GET', beta + '/overview', 404);
   await request(A, 'POST', beta + '/preview', 404, { question: 'Beta FAQ' });
@@ -120,6 +122,11 @@ try {
   assert.equal(aProduct.active, false);
   assert.equal(aFaq.published, false);
   assert.equal(aFaq.visibility, 'internal');
+  const { body: draftSummary } = await request(A, 'GET', alpha + '/overview', 200);
+  assert.equal(draftSummary.totalProducts, 1);
+  assert.equal(draftSummary.activeProducts, 0);
+  assert.equal(draftSummary.totalFaqs, 1);
+  assert.equal(draftSummary.draftFaqs, 1);
 
   for (const [resource, foreignId, validData] of [['products', bProduct.id, product], ['knowledge', bFaq.id, faq]]) {
     await request(A, 'GET', beta + '/' + resource, 404);
@@ -152,7 +159,9 @@ try {
   const privateFaq = await request(A, 'POST', alpha + '/knowledge', 201, { title: 'Catatan internal', body: 'Jangan tampilkan', visibility: 'internal', published: true });
   assert.equal(privateFaq.body.published, true);
   assert.deepEqual((await request(A, 'GET', alpha + '/overview', 200)).body, {
-    profileReady: false, activeProducts: 1, publicFaqs: 1,
+    profileReady: false, profileFields: { description: false, contact: false, hours: false },
+    totalProducts: 1, activeProducts: 1, totalFaqs: 2, draftFaqs: 0, publicFaqs: 1,
+    teamSize: 1, previewModel: null,
   });
   async function preview(user, tenant, question) {
     return (await request(user, 'POST', tenant + '/preview', 200, { question })).body;

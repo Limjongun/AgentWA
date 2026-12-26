@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { BookOpen, Boxes, Plus, Trash2 } from 'lucide-react';
 import { rupiah } from '../shared/catalog';
 import { Alert, api, errorText } from './account-api';
 
@@ -59,9 +59,11 @@ function useRecords<T extends Row>(path: string) {
   return { items, cursor, loading, error, more, reload: () => setVersion((current) => current + 1) };
 }
 
-function EditorPanel({ heading, add, onAdd, children }: { heading: string; add: string; onAdd?: () => void; children: ReactNode }) {
+function EditorPanel({ heading, description, add, onAdd, children }: {
+  heading: string; description: string; add: string; onAdd?: () => void; children: ReactNode;
+}) {
   return <section className="panel">
-    <div className="panel-header"><h2>{heading}</h2>
+    <div className="panel-header editor-header"><div><h2>{heading}</h2><p>{description}</p></div>
       {onAdd && <button className="button button-primary" onClick={onAdd}><Plus size={16} />{add}</button>}
     </div>
     {children}
@@ -124,11 +126,17 @@ export function FaqEditor({ root }: { root: string }) {
     void state.save(draft);
   }
   return <div className={open ? 'account-grid record-grid' : ''}>
-    <EditorPanel heading="FAQ" add="Tambah FAQ" onAdd={open || state.busy ? undefined : () => { state.clear(); setOpen(true); }}>
+    <EditorPanel heading="FAQ" description="Kelola pertanyaan, jawaban, dan visibilitas." add="Tambah FAQ"
+      onAdd={open || state.busy ? undefined : () => { state.clear(); setOpen(true); }}>
       <Alert>{!open && state.error}</Alert>
       {state.notice && <p className="account-body" role="status">{state.notice}</p>}
       {list.items.map((item) => <div className="team-row record-row" key={item.id}>
-        <div><strong>{item.title}</strong><small>{item.published ? 'Terbit · ' + visibilityLabel[item.visibility] : 'Draf'}</small></div>
+        <div className="record-main"><span className="account-glyph record-glyph"><BookOpen size={19} aria-hidden="true" /></span>
+          <div className="record-copy">
+            <strong>{item.title}</strong><p className="record-excerpt">{item.body}</p>
+            <span className={'state-label' + (item.published ? ' state-active' : '')}>{item.published ? 'Terbit' : 'Draf'} · {visibilityLabel[item.visibility]}</span>
+          </div>
+        </div>
         <div className="row-actions"><button className="button button-secondary" disabled={open || state.busy} onClick={() => {
           state.clear(); setEditing(item.id); setDraft({ title: item.title, body: item.body, visibility: item.visibility, published: item.published }); setOpen(true);
         }}>Edit</button>
@@ -193,11 +201,21 @@ export function CatalogEditor({ root }: { root: string }) {
     });
   }
   return <div className={open ? 'account-grid record-grid' : ''}>
-    <EditorPanel heading="Katalog" add="Tambah produk" onAdd={open || disabled ? undefined : () => { state.clear(); setEditError(''); setOpen(true); }}>
+    <EditorPanel heading="Katalog" description="Kelola harga, varian, stok, dan minimum pesanan." add="Tambah produk"
+      onAdd={open || disabled ? undefined : () => { state.clear(); setEditError(''); setOpen(true); }}>
       <Alert>{editError || (!open && state.error)}</Alert>
       {state.notice && <p className="account-body" role="status">{state.notice}</p>}
-      {list.items.map((item) => <div className="team-row record-row" key={item.id}><div><strong>{item.name}</strong>
-        <small>{item.sku} · {item.basePrice === null ? 'Harga belum diisi' : rupiah(item.basePrice)} · {item.active ? 'Aktif' : 'Draf'}</small></div>
+      {list.items.map((item) => <div className="team-row record-row" key={item.id}>
+        <div className="record-main"><span className="account-glyph record-glyph"><Boxes size={19} aria-hidden="true" /></span>
+          <div className="record-copy"><strong>{item.name}</strong><small>{item.sku}{item.variant && ' · ' + item.variant}</small>
+            <div className="record-meta">
+              <span className={'state-label' + (item.active ? ' state-active' : '')}>{item.active ? 'Aktif' : 'Draf'}</span>
+              <span>{item.basePrice === null ? 'Harga belum diisi' : rupiah(item.basePrice)}</span>
+              <span>Min. {item.minOrder}</span>
+              {item.stockQty !== null && <span>Stok {item.stockQty}</span>}
+            </div>
+          </div>
+        </div>
         <div className="row-actions"><button className="button button-secondary" disabled={open || disabled} onClick={() => void edit(item.id)}>Edit</button>
           <button className="button button-secondary" disabled={open || disabled} aria-label={'Arsipkan ' + item.name} onClick={() => void state.remove(item.id, item.name, true)}><Trash2 size={16} /></button></div>
       </div>)}

@@ -39,6 +39,7 @@
 .access-scene {
   position: relative;
   isolation: isolate;
+  overflow: hidden;
   display: flex;
   align-items: end;
   min-width: 0;
@@ -171,11 +172,16 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .access-caption, .access-content { animation: access-enter .55s cubic-bezier(.22, .75, .27, 1) both; }
+  .access-photo { animation: access-photo-in .8s ease-out both; }
   .access-content { animation-delay: .07s; }
   .access-nav a, .google-access-button { transition: background-color .16s ease; }
 
   @keyframes access-enter {
     from { opacity: 0; transform: translateY(9px); }
     to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes access-photo-in {
+    from { transform: scale(1.045); }
+    to { transform: scale(1); }
   }
 }
