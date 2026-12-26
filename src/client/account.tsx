@@ -6,7 +6,7 @@ import {
 import { Alert, api, errorText, RequestError, useApi } from './account-api';
 import { CatalogEditor, FaqEditor } from './editors';
 import { Brand } from './brand';
-import type { CatalogReply } from '../shared/catalog';
+import type { CatalogReply, PreviewConfiguration } from '../shared/catalog';
 import './account.css';
 import './access.css';
 
@@ -307,7 +307,7 @@ function WorkspaceOverview({ root, path }: { root: string; path: string }) {
         <span className="account-glyph"><FlaskConical size={22} aria-hidden="true" /></span>
         <h2>Periksa jawaban pelanggan</h2>
         <p>{data.previewModel
-          ? 'Uji pertanyaan dengan mode DeepSeek dan lihat sumber jawaban dari data draf.'
+          ? 'Uji pertanyaan dari data draf dan lihat sumber jawaban yang dipilih model.'
           : 'Coba pertanyaan dari katalog aktif atau FAQ publik yang terbit, lalu periksa sumbernya.'}</p>
         <a className="button button-primary" href={path + '/preview'}>Buka uji jawaban <ArrowRight size={16} aria-hidden="true" /></a>
       </section>
@@ -316,7 +316,7 @@ function WorkspaceOverview({ root, path }: { root: string; path: string }) {
 }
 
 function WorkspacePreview({ root, path }: { root: string; path: string }) {
-  const { data: preview, error: previewError } = useApi<{ model: string | null }>(root + '/preview');
+  const { data: preview, error: previewError } = useApi<PreviewConfiguration>(root + '/preview');
   const [question, setQuestion] = useState('');
   const [reply, setReply] = useState<CatalogReply>();
   const [error, setError] = useState('');
@@ -330,7 +330,7 @@ function WorkspacePreview({ root, path }: { root: string; path: string }) {
     try {
       setReply(await api<CatalogReply>(root + '/preview', {
         method: 'POST',
-        data: { question, ...(preview.model ? { engine: 'deepseek' } : {}) },
+        data: { question, ...(preview.engine ? { engine: preview.engine } : {}) },
       }));
     } catch (failure) { setError(errorText(failure)); }
     finally { setBusy(false); }
@@ -339,12 +339,13 @@ function WorkspacePreview({ root, path }: { root: string; path: string }) {
     <section className="panel">
       <div className="panel-header"><div><h2>Uji jawaban</h2><p>Ajukan pertanyaan seperti yang ditulis pelanggan.</p></div></div>
       <form className="account-form" onSubmit={(event) => void submit(event)}>
-        {preview?.model && <p className="account-info">Uji draf dengan DeepSeek V4.1 Flash. Pertanyaan, judul sumber, dan kata pencarian dikirim ke OpenCode.</p>}
+        {preview?.engine === 'workers-ai' && <p className="account-info">Uji draf dengan Gemma 4 26B di Workers AI. Model memilih sumber, lalu AgentWA mengambil jawaban dan harga dari D1.</p>}
+        {preview?.engine === 'deepseek' && <p className="account-info">Uji draf dengan DeepSeek V4.1 Flash. Pertanyaan, judul sumber, dan kata pencarian dikirim ke OpenCode.</p>}
         {preview && !preview.model && <p className="field-help">Gunakan pertanyaan FAQ yang sudah terbit, atau sertakan nama produk dan jumlah untuk mengecek harga.</p>}
         <label>Pertanyaan pelanggan<textarea required maxLength={400} value={question} onChange={(event) => { setQuestion(event.target.value); setReply(undefined); }} disabled={busy} />
           <small className="field-help preview-counter">{question.length}/400 karakter</small></label>
         <button type="submit" className="button button-primary" disabled={!preview || busy || !question.trim()}>
-          {busy ? 'Memeriksa…' : preview?.model ? 'Uji dengan DeepSeek' : 'Uji pertanyaan'}
+          {busy ? 'Memeriksa…' : preview?.engine === 'workers-ai' ? 'Uji dengan Workers AI' : preview?.engine === 'deepseek' ? 'Uji dengan DeepSeek' : 'Uji pertanyaan'}
         </button>
         <Alert>{previewError || error}</Alert>
       </form>

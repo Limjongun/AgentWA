@@ -5,6 +5,7 @@ import { join } from 'node:path';
 const temporary = process.argv.slice(2).includes('--temporary');
 const authArgs = temporary ? ['--temporary'] : [];
 const config = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'));
+if (!temporary) config.ai = { binding: 'AI' };
 const database = config.d1_databases[0];
 const configPath = '.wrangler.deploy.json';
 const cli = join(process.cwd(), 'node_modules', 'wrangler', 'bin', 'wrangler.js');
@@ -41,7 +42,7 @@ database.database_id = remote.uuid;
 writeFileSync(configPath, JSON.stringify(config, null, 2), { flag: 'wx' });
 try {
   run(['d1', 'migrations', 'apply', database.binding, '--config', configPath, '--remote']);
-  run(['deploy', '--config', configPath]);
+  run(['deploy', '--config', configPath, '--keep-vars']);
 } finally {
   unlinkSync(configPath);
 }

@@ -108,8 +108,9 @@ try {
   });
   await request(A, 'GET', beta + '/overview', 404);
   await request(A, 'POST', beta + '/preview', 404, { question: 'Beta FAQ' });
-  assert.deepEqual((await request(A, 'GET', alpha + '/preview', 200)).body, { model: null });
+  assert.deepEqual((await request(A, 'GET', alpha + '/preview', 200)).body, { model: null, engine: null });
   await request(A, 'POST', alpha + '/preview', 503, { question: 'Alpha FAQ', engine: 'deepseek' });
+  await request(A, 'POST', alpha + '/preview', 503, { question: 'Alpha FAQ', engine: 'workers-ai' });
   assert.equal((await request(A, 'GET', '/me', 200)).body.workspaces.length, 1);
   assert.equal((await request(B, 'GET', '/me', 200)).body.workspaces[0].id, workspaceB.id);
 
@@ -197,6 +198,7 @@ try {
   await request(agent, 'GET', alpha + '/overview', 403);
   await request(agent, 'GET', alpha + '/preview', 403);
   await request(agent, 'POST', alpha + '/preview', 403, { question: 'Alpha FAQ', engine: 'deepseek' });
+  await request(agent, 'POST', alpha + '/preview', 403, { question: 'Alpha FAQ', engine: 'workers-ai' });
   await request(agent, 'POST', alpha + '/preview', 403, { question: 'Alpha FAQ' });
   for (const [resource, localId, validData] of [['products', aProduct.id, product], ['knowledge', aFaq.id, faq]]) {
     await request(agent, 'GET', alpha + '/' + resource, 403);

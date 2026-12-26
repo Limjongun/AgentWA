@@ -4,7 +4,10 @@ import { ApiError, input, notFound, ownerOnly, type ApiEnv, type Workspace } fro
 import { expiry, hash, opaqueToken, readIdentity } from './auth';
 import { records } from './records';
 import { answerFromCatalog, tenantAnswerData } from './replies';
-import { OPEN_CODE_MODEL, answerWithOpenCode, openCodePreviewKey } from './opencode';
+import { OPEN_CODE_MODEL, chooseReference, openCodePreviewKey } from './opencode';
+import { WORKERS_AI_MODEL, chooseWorkersAiReference, workersAiForPreview } from './workers-ai';
+import { answerFromDrafts } from './draft-preview';
+import type { PreviewConfiguration } from '../shared/catalog';
 
 const workspaceFields = 't.id, t.slug, t.name, t.status, m.role';
 const name = z.string().trim().min(2).max(100);
@@ -18,6 +21,12 @@ const profileInput = z.strictObject({
 const inviteEmail = z.email().trim().toLowerCase().max(254);
 const publicProfile = profileInput.omit({ name: true });
 const workspaceRoutes = new Hono<ApiEnv>();
+
+function previewConfiguration(env: ApiEnv['Bindings'], workspace: Workspace): PreviewConfiguration {
+  if (workersAiForPreview(env, workspace)) return { model: WORKERS_AI_MODEL, engine: 'workers-ai' };
+  if (openCodePreviewKey(env, workspace)) return { model: OPEN_CODE_MODEL, engine: 'deepseek' };
+  return { model: null, engine: null };
+}
 
 workspaceRoutes.use('*', async (c, next) => {
   const identity = await readIdentity(c);
@@ -112,26 +121,31 @@ tenantRoutes.get('/overview', async (c) => {
     draftFaqs: summary.draftFaqs,
     publicFaqs: summary.publicFaqs,
     teamSize: summary.teamSize,
-    previewModel: openCodePreviewKey(c.env, workspace) ? OPEN_CODE_MODEL : null,
+    previewModel: previewConfiguration(c.env, workspace).model,
   });
 });
 
 tenantRoutes.get('/preview', (c) => {
   ownerOnly(c);
-  return c.json({ model: openCodePreviewKey(c.env, c.get('workspace')) ? OPEN_CODE_MODEL : null });
+  return c.json(previewConfiguration(c.env, c.get('workspace')));
 });
 
 tenantRoutes.post('/preview', async (c) => {
   ownerOnly(c);
   const { question, engine } = await input(c, z.strictObject({
     question: z.string().trim().min(1).max(400),
-    engine: z.literal('deepseek').optional(),
+    engine: z.enum(['deepseek', 'workers-ai']).optional(),
   }));
   const workspace = c.get('workspace');
+  if (engine === 'workers-ai') {
+    const ai = workersAiForPreview(c.env, workspace);
+    if (!ai) throw new ApiError(503, 'workers_ai_preview_unavailable', 'Uji Workers AI belum tersedia untuk workspace ini.');
+    return c.json(await answerFromDrafts(c.env.DB, workspace.id, (prompt, records) => chooseWorkersAiReference(ai, prompt, records), question));
+  }
   if (engine === 'deepseek') {
     const key = openCodePreviewKey(c.env, workspace);
     if (!key) throw new ApiError(503, 'opencode_preview_unavailable', 'Uji DeepSeek belum tersedia untuk workspace ini.');
-    return c.json(await answerWithOpenCode(c.env.DB, workspace.id, key, question));
+    return c.json(await answerFromDrafts(c.env.DB, workspace.id, (prompt, records) => chooseReference(key, prompt, records), question));
   }
   return c.json(await answerFromCatalog(question, tenantAnswerData(c.env.DB, workspace.id)));
 });

@@ -71,7 +71,9 @@ npx wrangler secret put OIDC_CLIENT_SECRET
 
 Jika OAuth app Google masih dalam mode pengujian, tambahkan akun yang akan mencoba AgentWA ke daftar pengguna uji di Google Cloud. Periksa `GET /api/v1/auth/status` untuk memastikan kedua pengaturan terdeteksi. Uji satu login dan logout melalui browser setelah pengaturan tersedia.
 
-## Uji DeepSeek di workspace draf
+## Uji model di workspace draf
+
+Untuk memakai Workers AI, atur `WORKERS_AI_PREVIEW_WORKSPACE_ID` ke ID workspace draf. Menu **Uji jawaban** untuk pemilik workspace tersebut memakai Gemma 4 26B (`@cf/google/gemma-4-26b-a4b-it`) lewat binding `AI` dan memilihnya bila kedua penyedia aktif. Deployment akun Cloudflare lewat `npm run deploy` memasang binding tersebut. Untuk inferensi dari Wrangler lokal, pakai konfigurasi uji dengan `ai: { binding: 'AI', remote: true }`.
 
 Untuk menyalakan uji DeepSeek, simpan API key OpenCode sebagai secret `OPENCODE_API_KEY` dan atur `OPENCODE_PREVIEW_WORKSPACE_ID` ke ID workspace draf yang dipilih. Menu **Uji jawaban** untuk pemilik workspace tersebut memakai DeepSeek V4.1 Flash (`deepseek-v4.1-flash`) melalui OpenCode API. Pertanyaan, judul, dan kata pencarian dikirim untuk memilih sumber. Isi FAQ dan perhitungan harga tetap berasal dari D1. Endpoint OpenCode API memakai saldo Console.
 

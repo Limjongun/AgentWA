@@ -1,4 +1,4 @@
-import type { D1Database } from '@cloudflare/workers-types';
+import type { Ai, D1Database } from '@cloudflare/workers-types';
 import type { Context } from 'hono';
 import { z } from 'zod';
 
@@ -11,10 +11,12 @@ export type Workspace = {
 export type ApiEnv = {
   Bindings: {
     DB: D1Database;
+    AI?: Ai;
     OIDC_CLIENT_ID?: string;
     OIDC_CLIENT_SECRET?: string;
     OPENCODE_API_KEY?: string;
     OPENCODE_PREVIEW_WORKSPACE_ID?: string;
+    WORKERS_AI_PREVIEW_WORKSPACE_ID?: string;
   };
   Variables: { requestId: string; identity: Identity; workspace: Workspace };
 };
