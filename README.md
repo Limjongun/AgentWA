@@ -9,6 +9,7 @@ Web SaaS layanan pelanggan UMKM dari blueprint CSai. React, Vite, TypeScript, Ho
 - Agent dapat membuka workspace yang mengundangnya. FAQ, katalog, profil bisnis, dan tim hanya bisa diakses owner. Satu akun dapat memegang peran berbeda di beberapa workspace.
 - FAQ baru berstatus draf dan memiliki pengaturan visibilitas. Katalog mendukung harga, stok, minimum pesanan, alias, dan harga bertingkat. Hapus produk mengarsipkan produk dan mempertahankan SKU untuk riwayat katalog.
 - API workspace berada di `/api/v1`. Sesi disimpan di D1 dan hak akses diperiksa pada setiap permintaan.
+- Ringkasan membaca status profil, produk aktif, dan FAQ publik dari workspace. Tab Uji jawaban memakai katalog dan FAQ publik yang diterbitkan oleh owner.
 
 ## Jalankan lokal
 
@@ -21,11 +22,11 @@ npm run dev
 ```
 
 - `/` membuka landing page.
-- `/app/sablon-jaya` membuka workspace demo dengan contoh Inbox, Pengetahuan, Katalog, Playground, Kanal, dan Pengaturan AI.
-- `/c/sablon-jaya` membuka Web Chat demo.
-- `/healthz` memeriksa Worker dan keberadaan seed D1.
+- `/workspaces` membuka daftar workspace setelah login.
+- `/app/:id/preview` memungkinkan owner menguji jawaban dari katalog dan FAQ publik workspace.
+- `/healthz` memeriksa Worker dan skema D1.
 
-Coba **Berapa harga 25 kaos 30s?** di Playground atau Web Chat. Worker membaca katalog demo di D1 dan menghitung total Rp1.625.000. Untuk 100 pcs, harga tier Rp59.000/pcs digunakan. Pertanyaan yang kekurangan data mendapat klarifikasi atau penanda perlu admin. Percakapan demo hanya disimpan di memori halaman. Jangan masukkan data pribadi.
+Untuk menguji harga, aktifkan sebuah produk dengan harga dasar dan coba pertanyaan yang memuat nama atau SKU serta jumlah seperti `25 pcs`. Untuk menguji FAQ, terbitkan pertanyaan dengan visibilitas Publik dan masukkan judulnya. Balasan uji hanya tampil di workspace.
 
 ## Verifikasi
 
@@ -38,7 +39,7 @@ npm run test:isolation
 npm run test:integration
 ```
 
-`test:isolation` membuat database lokal sementara, menyiapkan sesi sintetis, lalu menguji API Worker. Jalankan `test:integration` saat Worker lokal sudah aktif. Gunakan `AGENTWA_TEST_URL` untuk menguji deployment demo lain. CI menjalankan pengecekan ini bersama migrasi lokal pada push dan pull request.
+`test:isolation` membuat database lokal sementara, menyiapkan sesi sintetis, lalu menguji API Worker. Jalankan `test:integration` saat Worker lokal sudah aktif. Gunakan `AGENTWA_TEST_URL` untuk menguji deployment yang sudah aktif. CI menjalankan pengecekan ini bersama migrasi lokal pada push dan pull request.
 
 ## Deploy ke Cloudflare Workers
 
@@ -70,4 +71,4 @@ npx wrangler secret put OIDC_CLIENT_SECRET
 
 Jika OAuth app Google masih dalam mode pengujian, tambahkan akun yang akan mencoba AgentWA ke daftar pengguna uji di Google Cloud. Periksa `GET /api/v1/auth/status` untuk memastikan kedua pengaturan terdeteksi. Uji satu login dan logout melalui browser setelah pengaturan tersedia.
 
-Web Chat Sablon Jaya tetap memakai fixture sintetis. Alur Web Chat bisnis aktif, impor CSV katalog, editor persona AI, inbox operasional, WhatsApp Cloud API, dan inference eksternal dikerjakan di luar perubahan ini.
+Alur Web Chat publik, impor CSV katalog, editor persona AI, inbox operasional, WhatsApp Cloud API, dan inference eksternal dikerjakan di luar perubahan ini.

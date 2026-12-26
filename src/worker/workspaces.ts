@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ApiError, input, notFound, ownerOnly, type ApiEnv, type Workspace } from './api';
 import { expiry, hash, opaqueToken, readIdentity } from './auth';
 import { records } from './records';
+import { answerFromCatalog, tenantAnswerData } from './replies';
 
 const workspaceFields = 't.id, t.slug, t.name, t.status, m.role';
 const name = z.string().trim().min(2).max(100);
@@ -78,6 +79,29 @@ tenantRoutes.use('*', async (c, next) => {
 });
 
 tenantRoutes.get('/', (c) => c.json(c.get('workspace')));
+tenantRoutes.get('/overview', async (c) => {
+  ownerOnly(c);
+  const summary = await c.env.DB.prepare(`SELECT public_profile_json AS profile,
+    (SELECT COUNT(*) FROM products p WHERE p.tenant_id = t.id AND p.active = 1 AND p.deleted_at IS NULL) AS activeProducts,
+    (SELECT COUNT(*) FROM knowledge_items k WHERE k.tenant_id = t.id AND k.kind = 'faq'
+      AND k.published = 1 AND k.visibility = 'public') AS publicFaqs
+    FROM tenants t WHERE t.id = ?`).bind(c.get('workspace').id)
+    .first<{ profile: string; activeProducts: number; publicFaqs: number }>();
+  if (!summary) notFound();
+  const profile = publicProfile.safeParse(JSON.parse(summary.profile));
+  return c.json({
+    profileReady: profile.success && Boolean(profile.data.contact),
+    activeProducts: summary.activeProducts,
+    publicFaqs: summary.publicFaqs,
+  });
+});
+
+tenantRoutes.post('/preview', async (c) => {
+  ownerOnly(c);
+  const { question } = await input(c, z.strictObject({ question: z.string().trim().min(1).max(400) }));
+  return c.json(await answerFromCatalog(question, tenantAnswerData(c.env.DB, c.get('workspace').id)));
+});
+
 tenantRoutes.get('/profile', async (c) => {
   ownerOnly(c);
   const { id, name: businessName } = c.get('workspace');

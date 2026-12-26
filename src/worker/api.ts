@@ -11,7 +11,6 @@ export type Workspace = {
 export type ApiEnv = {
   Bindings: {
     DB: D1Database;
-    LLM_PROVIDER: string;
     OIDC_CLIENT_ID?: string;
     OIDC_CLIENT_SECRET?: string;
   };

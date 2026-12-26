@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  ArrowRight, BookOpen, Boxes, Building2, ChevronRight, LayoutDashboard, LogOut, MessageCircle, Plus, Users,
+  ArrowRight, BookOpen, Boxes, Building2, Check, ChevronRight, FlaskConical, LayoutDashboard, LogOut, Plus, Users,
 } from 'lucide-react';
 import { Alert, api, errorText, RequestError, useApi } from './account-api';
 import { CatalogEditor, FaqEditor } from './editors';
+import { Brand } from './brand';
+import type { CatalogReply } from '../shared/catalog';
 import './account.css';
 
 type Role = 'owner' | 'agent';
@@ -12,10 +14,6 @@ type Account = { identity: { id: string; email: string }; workspaces: Workspace[
 type Profile = { name: string; description: string; contact: string; hours: string };
 type Member = { id: string; email: string; role: Role };
 const inviteKey = 'agentwa.pendingInvite';
-
-function BrandLink() {
-  return <a className="brand" href="/"><span className="brand-icon"><MessageCircle size={21} /></span>AgentWA</a>;
-}
 
 function AccountHeader({ account }: { account?: Account }) {
   const [error, setError] = useState('');
@@ -28,10 +26,10 @@ function AccountHeader({ account }: { account?: Account }) {
       setError(errorText(failure));
     }
   }
-  return <header className="public-header account-header"><div><BrandLink />
+  return <header className="public-header account-header"><div><Brand />
     {account ? <div className="account-actions"><span>{account.identity.email}</span>
       <button className="button button-secondary" onClick={() => void logout()}><LogOut size={16} /> Keluar</button></div>
-      : <a className="text-link" href="/app/sablon-jaya">Workspace demo <ArrowRight size={15} /></a>}
+      : null}
     </div><Alert>{error}</Alert></header>;
 }
 
@@ -46,12 +44,11 @@ function Login() {
   }, []);
   return <div className="public-shell"><AccountHeader /><main className="account-centered">
     <section className="panel account-card">
-      <div className="account-icon"><Building2 size={24} /></div>
-      <h1>Masuk ke AgentWA</h1><p>Gunakan akun Google untuk membuka workspace bisnis Anda.</p>
+      <h1>Masuk ke AgentWA</h1>
       <Alert>{new URLSearchParams(location.search).has('error') ? 'Login gagal atau kedaluwarsa. Coba masuk lagi.' : error}</Alert>
       {data?.googleEnabled
         ? <a className="button button-primary" href="/api/v1/auth/google">Masuk dengan Google <ArrowRight size={16} /></a>
-        : <p className="account-info" role="status">{data ? 'Login Google belum dikonfigurasi pada deployment ini.' : 'Memeriksa ketersediaan login…'}</p>}
+        : !error && <p role="status">{data ? 'Login Google belum tersedia.' : 'Memeriksa ketersediaan login…'}</p>}
     </section>
   </main></div>;
 }
@@ -75,8 +72,8 @@ function Join({ account }: { account: Account }) {
       setPending(false);
     }
   }
-  return <main className="account-centered"><section className="panel account-card"><div className="account-icon"><Users size={23} /></div>
-    <h1>Undangan workspace</h1><p>{token ? `Terima sebagai ${account.identity.email}.` : 'Buka tautan undangan dari owner workspace.'}</p>
+  return <main className="account-centered"><section className="panel account-card">
+    <h1>Undangan workspace</h1><p>{token ? `Terima sebagai ${account.identity.email}.` : 'Buka tautan undangan dari pemilik workspace.'}</p>
     <Alert>{error}</Alert>
     {token && <button className="button button-primary" disabled={pending} onClick={() => void accept()}>Terima undangan <ArrowRight size={16} /></button>}
     <a className="text-link" href="/workspaces">Lihat workspace saya</a>
@@ -84,6 +81,7 @@ function Join({ account }: { account: Account }) {
 }
 
 function WorkspaceList({ account }: { account: Account }) {
+  const [creating, setCreating] = useState(account.workspaces.length === 0);
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
   const [editedSlug, setEditedSlug] = useState(false);
@@ -102,15 +100,17 @@ function WorkspaceList({ account }: { account: Account }) {
       setBusy(false);
     }
   }
-  return <main className="account-layout"><div className="page-intro"><div><h1>Workspace Anda</h1><p>Pilih bisnis yang ingin dikelola atau buat workspace baru.</p></div></div>
-    <div className="account-grid">
-      <section className="panel"><div className="panel-header"><h2>Daftar workspace</h2></div>
-        {account.workspaces.length === 0 && <p className="account-body">Anda belum bergabung ke workspace.</p>}
+  return <main className="account-layout">
+    <div className="page-intro account-title"><h1>Workspace Anda</h1>
+      {!creating && <button className="button button-primary" onClick={() => setCreating(true)}><Plus size={16} /> Buat workspace</button>}
+    </div>
+    <div className={creating && account.workspaces.length > 0 ? 'account-grid' : 'account-single'}>
+      {account.workspaces.length > 0 && <section className="panel" aria-label="Workspace yang dapat diakses">
         {account.workspaces.map((workspace) => <a key={workspace.id} className="account-workspace" href={'/app/' + workspace.id}>
-          <span className="account-icon"><Building2 size={18} /></span><span><strong>{workspace.name}</strong><small>{workspace.slug} · {workspace.role === 'owner' ? 'Owner' : 'Agent'}</small></span><ChevronRight size={16} />
+          <Building2 size={18} aria-hidden="true" /><strong>{workspace.name}</strong><small>{workspace.role === 'owner' ? 'Pemilik' : 'Agent'}</small><ChevronRight size={16} />
         </a>)}
-      </section>
-      <section className="panel"><div className="panel-header"><h2>Workspace baru</h2></div>
+      </section>}
+      {creating && <section className="panel"><div className="panel-header"><h2>Workspace baru</h2></div>
         <form className="account-form" onSubmit={(event) => void create(event)}>
           <label>Nama bisnis<input required minLength={2} maxLength={100} value={name} onChange={(event) => {
             const value = event.target.value;
@@ -119,14 +119,17 @@ function WorkspaceList({ account }: { account: Account }) {
           }} /></label>
           <label>Slug workspace<input required minLength={3} maxLength={48} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={slug} onChange={(event) => { setEditedSlug(true); setSlug(event.target.value); }} /></label>
           <Alert>{error}</Alert>
-          <button className="button button-primary" disabled={busy} type="submit"><Plus size={16} /> Buat workspace</button>
+          <div className="row-actions">
+            <button className="button button-primary" disabled={busy} type="submit">{busy ? 'Membuat…' : 'Buat workspace'}</button>
+            {account.workspaces.length > 0 && <button className="button button-secondary" disabled={busy} type="button" onClick={() => setCreating(false)}>Batal</button>}
+          </div>
         </form>
-      </section>
+      </section>}
     </div>
   </main>;
 }
 
-function ProfileForm({ profile, root }: { profile: Profile; root: string }) {
+function ProfileForm({ profile, root, onRename }: { profile: Profile; root: string; onRename: (name: string) => void }) {
   const [draft, setDraft] = useState(profile);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -137,7 +140,9 @@ function ProfileForm({ profile, root }: { profile: Profile; root: string }) {
     setSaved(false);
     setError('');
     try {
-      setDraft(await api<Profile>(root + '/profile', { method: 'PATCH', data: draft }));
+      const updated = await api<Profile>(root + '/profile', { method: 'PATCH', data: draft });
+      setDraft(updated);
+      onRename(updated.name);
       setSaved(true);
     } catch (failure) {
       setError(errorText(failure));
@@ -155,10 +160,10 @@ function ProfileForm({ profile, root }: { profile: Profile; root: string }) {
   </form>;
 }
 
-function ProfileEditor({ root }: { root: string }) {
+function ProfileEditor({ root, onRename }: { root: string; onRename: (name: string) => void }) {
   const { data, error } = useApi<Profile>(root + '/profile');
   return <section className="panel"><div className="panel-header"><h2>Profil bisnis</h2></div>
-    <Alert>{error}</Alert>{data ? <ProfileForm root={root} profile={data} /> : !error && <p className="account-body">Memuat profil…</p>}
+    <Alert>{error}</Alert>{data ? <ProfileForm root={root} profile={data} onRename={onRename} /> : !error && <p className="account-body">Memuat profil…</p>}
   </section>;
 }
 
@@ -192,51 +197,100 @@ function TeamEditor({ root }: { root: string }) {
     } catch (error) { setFailure(errorText(error)); }
     finally { setBusy(false); }
   }
-  return <div className="account-grid"><section className="panel"><div className="panel-header"><h2>Anggota workspace</h2></div>
-    <Alert>{error}</Alert>
+  return <section className="panel"><div className="panel-header"><h2>Tim workspace</h2></div>
+    <Alert>{error || failure}</Alert>
+    {!data && !error && <p className="account-body" role="status">Memuat anggota…</p>}
     {data?.members.map((member) => <div className="team-row" key={member.id}>
-      <div><strong>{member.email}</strong><small>{member.role === 'owner' ? 'Owner' : 'Agent'}</small></div>
+      <div><strong>{member.email}</strong><small>{member.role === 'owner' ? 'Pemilik' : 'Agent'}</small></div>
       {member.role === 'agent' && <button className="button button-secondary" disabled={busy} onClick={() => void remove(member)}>Cabut akses</button>}
-    </div>)}</section>
-    <section className="panel"><div className="panel-header"><h2>Undang agent</h2></div>
+    </div>)}
+    <details className="team-invite"><summary>Undang agent</summary>
       <form className="account-form" onSubmit={(event) => void send(event)}>
         <label>Email akun Google<input required type="email" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-        <Alert>{failure}</Alert><button className="button button-primary" disabled={busy} type="submit">Buat tautan undangan</button>
+        <button className="button button-primary" disabled={busy} type="submit">Buat tautan undangan</button>
         {invite && <><label>Tautan sekali pakai, berlaku 24 jam<input readOnly value={invite} onFocus={(event) => event.target.select()} /></label>
           <button type="button" className="button button-secondary" onClick={() => void navigator.clipboard.writeText(invite).then(() => setCopied(true)).catch(() => setFailure('Salin tautan dari kolom undangan.'))}>{copied ? 'Tersalin' : 'Salin tautan'}</button></>}
-      </form></section>
-  </div>;
+      </form></details>
+  </section>;
 }
 
 const accountTabs = [
   { slug: '', label: 'Ringkasan', icon: LayoutDashboard },
   { slug: 'knowledge', label: 'FAQ', icon: BookOpen },
   { slug: 'products', label: 'Katalog', icon: Boxes },
+  { slug: 'preview', label: 'Uji jawaban', icon: FlaskConical },
   { slug: 'profile', label: 'Profil', icon: Building2 },
   { slug: 'team', label: 'Tim', icon: Users },
 ];
 
-function WorkspaceHome({ workspace, section }: { workspace: Workspace; section: string }) {
+function WorkspaceOverview({ root, path }: { root: string; path: string }) {
+  const { data, error } = useApi<{ profileReady: boolean; activeProducts: number; publicFaqs: number }>(root + '/overview');
+  return <section className="panel">
+    <div className="panel-header"><h2>Kesiapan workspace</h2></div>
+    <Alert>{error}</Alert>
+    {!data && !error && <p className="account-body" role="status">Memuat ringkasan…</p>}
+    {data && <ul className="setup-list">
+      {[
+        { name: 'Profil bisnis', link: '/profile', done: data.profileReady, detail: data.profileReady ? 'Kontak admin tersedia' : 'Tambahkan kontak admin' },
+        { name: 'Katalog', link: '/products', done: data.activeProducts > 0, detail: data.activeProducts ? `${data.activeProducts} produk aktif` : 'Tambahkan atau aktifkan produk' },
+        { name: 'FAQ', link: '/knowledge', done: data.publicFaqs > 0, detail: data.publicFaqs ? `${data.publicFaqs} FAQ terbit untuk pelanggan` : 'Terbitkan jawaban yang boleh dilihat pelanggan' },
+      ].map((item) => <li key={item.link}><a href={path + item.link}>
+        <span className={'setup-marker' + (item.done ? ' setup-done' : '')} aria-hidden="true">{item.done && <Check size={14} />}</span>
+        <span><strong>{item.name}</strong><small>{item.detail}</small></span><ChevronRight size={16} aria-hidden="true" />
+      </a></li>)}
+    </ul>}
+  </section>;
+}
+
+function WorkspacePreview({ root, path }: { root: string; path: string }) {
+  const [question, setQuestion] = useState('');
+  const [reply, setReply] = useState<CatalogReply>();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !question.trim()) return;
+    setBusy(true);
+    setError('');
+    setReply(undefined);
+    try {
+      setReply(await api<CatalogReply>(root + '/preview', { method: 'POST', data: { question } }));
+    } catch (failure) { setError(errorText(failure)); }
+    finally { setBusy(false); }
+  }
+  return <div className="account-single"><section className="panel">
+    <div className="panel-header"><h2>Uji jawaban</h2></div>
+    <form className="account-form" onSubmit={(event) => void submit(event)}>
+      <label>Pertanyaan pelanggan<textarea required maxLength={400} value={question} onChange={(event) => { setQuestion(event.target.value); setReply(undefined); }} disabled={busy} /></label>
+      <button type="submit" className="button button-primary" disabled={busy || !question.trim()}>{busy ? 'Memeriksa…' : 'Uji pertanyaan'}</button>
+      <Alert>{error}</Alert>
+    </form>
+    {reply && <div className="answer-result" role="status"><p>{reply.text}</p>
+      {reply.source && <a className="text-link" href={path + (reply.source.type === 'faq' ? '/knowledge' : '/products')}>
+        {reply.source.type === 'faq' ? 'Lihat di FAQ' : 'Lihat di katalog'} <ArrowRight size={14} />
+      </a>}
+    </div>}
+  </section></div>;
+}
+
+function WorkspaceHome({ workspace, section, onRename }: { workspace: Workspace; section: string; onRename: (name: string) => void }) {
   const path = '/app/' + workspace.id;
   const root = '/tenants/' + workspace.id;
   const canManage = workspace.role === 'owner';
   const found = accountTabs.some((tab) => tab.slug === section);
   return <main className="account-layout">
     <a className="text-link account-back" href="/workspaces">Workspace Anda <ChevronRight size={15} /></a>
-    <div className="page-intro"><div><h1>{workspace.name}</h1><p>{workspace.slug}</p></div>
-      <span className="badge badge-purple">{canManage ? 'Owner' : 'Agent'}</span></div>
-    <nav className="account-tabs" aria-label="Menu workspace">{accountTabs.filter((tab) => canManage || !tab.slug).map(({ slug, label, icon: Icon }) =>
-      <a key={slug} href={path + (slug ? '/' + slug : '')} aria-current={section === slug ? 'page' : undefined}><Icon size={17} />{label}</a>)}</nav>
+    <div className="page-intro"><h1>{workspace.name}</h1></div>
+    {canManage && <nav className="account-tabs" aria-label="Menu workspace">{accountTabs.map(({ slug, label, icon: Icon }) =>
+      <a key={slug} href={path + (slug ? '/' + slug : '')} aria-current={section === slug ? 'page' : undefined}><Icon size={16} />{label}</a>)}</nav>}
     {!found && <section className="panel account-body">Halaman tidak ditemukan.</section>}
-    {!canManage && found && section !== '' && <section className="panel account-body">Halaman ini hanya tersedia untuk owner.</section>}
-    {section === '' && <section className="panel account-overview">
-      <div className="account-icon"><Building2 size={22} /></div><h2>{canManage ? 'Siapkan data bisnis' : 'Keanggotaan workspace'}</h2>
-      <p>{canManage ? 'Lengkapi profil, FAQ, dan katalog. Undang agent dari tab Tim.' : 'Anda bergabung sebagai agent. Inbox dan balasan agent tersedia pada fase berikutnya.'}</p>
-      {canManage && <a className="button button-primary" href={path + '/knowledge'}>Kelola FAQ <ArrowRight size={16} /></a>}
-    </section>}
+    {!canManage && found && section !== '' && <section className="panel account-body">Halaman ini hanya tersedia untuk pemilik workspace.</section>}
+    {section === '' && (canManage ? <WorkspaceOverview root={root} path={path} />
+      : <section className="panel account-body">Anda bergabung sebagai agent.</section>)}
     {canManage && section === 'knowledge' && <FaqEditor root={root} />}
     {canManage && section === 'products' && <CatalogEditor root={root} />}
-    {canManage && section === 'profile' && <ProfileEditor root={root} />}
+    {canManage && section === 'preview' && <WorkspacePreview root={root} path={path} />}
+    {canManage && section === 'profile' && <ProfileEditor root={root} onRename={onRename} />}
     {canManage && section === 'team' && <TeamEditor root={root} />}
   </main>;
 }
@@ -270,7 +324,9 @@ function AccountArea({ path }: { path: string }) {
     {!account ? <main className="account-layout">{error ? <Alert>{error}</Alert> : <p role="status">Memuat workspace…</p>}</main>
       : path === '/workspaces' ? <WorkspaceList account={account} />
       : path === '/join' ? <Join account={account} />
-      : workspace ? <WorkspaceHome workspace={workspace} section={segments.join('/')} />
+      : workspace ? <WorkspaceHome workspace={workspace} section={segments.join('/')} onRename={(name) => {
+        setAccount((current) => current && { ...current, workspaces: current.workspaces.map((entry) => entry.id === workspace.id ? { ...entry, name } : entry) });
+      }} />
       : <main className="account-layout"><h1>Workspace tidak ditemukan</h1><a className="text-link account-back" href="/workspaces">Lihat workspace Anda</a></main>}
   </div>;
 }

@@ -99,6 +99,11 @@ try {
   await request(A, 'POST', '/tenants', 403, { name: 'Blocked', slug: 'blocked' }, 'https://unrelated.example');
   const alpha = '/tenants/' + workspaceA.id;
   const beta = '/tenants/' + workspaceB.id;
+  assert.deepEqual((await request(A, 'GET', alpha + '/overview', 200)).body, {
+    profileReady: false, activeProducts: 0, publicFaqs: 0,
+  });
+  await request(A, 'GET', beta + '/overview', 404);
+  await request(A, 'POST', beta + '/preview', 404, { question: 'Beta FAQ' });
   assert.equal((await request(A, 'GET', '/me', 200)).body.workspaces.length, 1);
   assert.equal((await request(B, 'GET', '/me', 200)).body.workspaces[0].id, workspaceB.id);
 
@@ -138,6 +143,26 @@ try {
   assert.deepEqual(changed.body.aliases, ['new alias']);
   const published = await request(A, 'PATCH', alpha + '/knowledge/' + aFaq.id, 200, { published: true, visibility: 'public' });
   assert.equal(published.body.published, true);
+  await request(B, 'PATCH', beta + '/knowledge/' + bFaq.id, 200, { published: true, visibility: 'public', body: 'Beta answer only.' });
+  await request(B, 'PATCH', beta + '/products/' + bProduct.id, 200, { active: true, basePrice: 75000 });
+  const privateFaq = await request(A, 'POST', alpha + '/knowledge', 201, { title: 'Catatan internal', body: 'Jangan tampilkan', visibility: 'internal', published: true });
+  assert.equal(privateFaq.body.published, true);
+  assert.deepEqual((await request(A, 'GET', alpha + '/overview', 200)).body, {
+    profileReady: false, activeProducts: 1, publicFaqs: 1,
+  });
+  async function preview(user, tenant, question) {
+    return (await request(user, 'POST', tenant + '/preview', 200, { question })).body;
+  }
+  assert.equal((await preview(A, alpha, 'Alpha FAQ?')).source.id, aFaq.id);
+  assert.equal((await preview(A, alpha, 'Catatan internal')).source, undefined);
+  assert.equal((await preview(A, alpha, 'Beta FAQ?')).source, undefined);
+  const quoteA = await preview(A, alpha, 'Harga 25 pcs SAME-SKU?');
+  assert.equal(quoteA.source.id, aProduct.id);
+  assert.match(quoteA.text, /Rp1\.125\.000/);
+  const quoteB = await preview(B, beta, 'Harga 25 pcs SAME-SKU?');
+  assert.equal(quoteB.source.id, bProduct.id);
+  assert.match(quoteB.text, /Rp1\.875\.000/);
+  assert.equal((await preview(B, beta, 'Harga 25 pcs new alias?')).source, undefined);
   await request(A, 'GET', alpha + '/knowledge/' + aFaq.id, 200);
   await request(A, 'PATCH', alpha + '/profile', 200, { name: 'Alpha Baru', contact: '', hours: '', description: '' });
   assert.equal((await request(A, 'GET', alpha + '/profile', 200)).body.name, 'Alpha Baru');
@@ -156,6 +181,8 @@ try {
   await request(A, 'GET', beta + '/products', 403);
   await request(agent, 'GET', alpha, 200);
   await request(agent, 'GET', alpha + '/profile', 403);
+  await request(agent, 'GET', alpha + '/overview', 403);
+  await request(agent, 'POST', alpha + '/preview', 403, { question: 'Alpha FAQ' });
   for (const [resource, localId, validData] of [['products', aProduct.id, product], ['knowledge', aFaq.id, faq]]) {
     await request(agent, 'GET', alpha + '/' + resource, 403);
     await request(agent, 'POST', alpha + '/' + resource, 403, validData);
@@ -175,9 +202,10 @@ try {
   await request(A, 'GET', alpha + '/knowledge/' + aFaq.id, 404);
   await request(B, 'GET', beta + '/products/' + bProduct.id, 200);
   await request(B, 'GET', beta + '/knowledge/' + bFaq.id, 200);
-  const demo = await (await fetch(origin + '/api/demo')).json();
-  assert.equal(demo.business.slug, 'sablon-jaya');
-  assert.ok(!demo.products.some(({ sku }) => sku === 'SAME-SKU'));
+  assert.equal((await preview(A, alpha, 'Harga 25 pcs SAME-SKU?')).source, undefined);
+  assert.equal((await preview(A, alpha, 'Alpha FAQ?')).source, undefined);
+  const demo = await fetch(origin + '/api/demo');
+  assert.equal(demo.status, 410);
   const { response: logout } = await request(A, 'POST', '/auth/logout', 200);
   assert.match(logout.headers.get('Set-Cookie'), /Max-Age=0/i);
   await request(A, 'GET', '/me', 401);

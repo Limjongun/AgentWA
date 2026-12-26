@@ -20,7 +20,6 @@
     }
   ],
   "vars": {
-    "LLM_PROVIDER": "mock",
     "LLM_PRODUCTION_APPROVED": "false",
     "OPENCODE_APPROVED": "false",
     "WA_PRODUCTION_APPROVED": "false"
