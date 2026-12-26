@@ -23,7 +23,7 @@ const navigation = [
 
 const samples = [
   { name: 'Dina', initials: 'DI', message: 'Berapa harga 25 kaos 30s?', time: '10.42', status: 'Dijawab otomatis', source: 'Web Chat', color: 'lilac' },
-  { name: 'Reza', initials: 'RE', message: 'Apakah bisa minta diskon khusus?', time: '10.18', status: 'Perlu admin', source: 'Web Chat', color: 'peach' },
+  { name: 'Reza', initials: 'RE', message: 'Apakah bisa minta diskon khusus?', time: '10.18', status: 'Perlu admin', source: 'Web Chat', color: 'champagne' },
   { name: 'Farah', initials: 'FA', message: 'Berapa lama pengerjaannya?', time: '09.36', status: 'Dijawab otomatis', source: 'Web Chat', color: 'mint' },
 ];
 
@@ -113,7 +113,7 @@ function Dashboard() {
   const metrics = [
     { label: 'Percakapan', number: '3', detail: 'Contoh percakapan masuk', icon: MessagesSquare, color: 'lilac' },
     { label: 'Balasan otomatis', number: '2', detail: 'Dari katalog dan FAQ', icon: Sparkles, color: 'mint' },
-    { label: 'Perlu admin', number: '1', detail: 'Contoh permintaan diskon', icon: ArrowDownLeft, color: 'peach' },
+    { label: 'Perlu admin', number: '1', detail: 'Contoh permintaan diskon', icon: ArrowDownLeft, color: 'champagne' },
     { label: 'Kanal aktif', number: '1', detail: 'Web Chat tersedia', icon: Activity, color: 'blue' },
   ];
   return <>

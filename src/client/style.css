@@ -8,6 +8,8 @@
   --subtle: #68647b;
   --border: #e9e7f0;
   --sidebar: #18162b;
+  --champagne-surface: #f6ecda;
+  --champagne-ink: #714e29;
 }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; min-width: 300px; }
@@ -53,7 +55,7 @@ button:disabled { cursor: default; opacity: .58; }
 .badge { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 5px 8px; line-height: 1.15; background: #efedf3; color: #595469; font-size: 11px; font-weight: 650; white-space: nowrap; width: fit-content; }
 .badge > span { height: 6px; width: 6px; border-radius: 50%; background: currentColor; }
 .badge-success { background: #e7f8ee; color: #216847; }
-.badge-warning { background: #fff2dc; color: #8a4c10; }
+.badge-warning { background: var(--champagne-surface); color: var(--champagne-ink); }
 .badge-purple { background: #eeebff; color: #513cb4; }
 .dashboard-hero { display: grid; grid-template-columns: 1fr minmax(220px, .74fr); align-items: center; position: relative; overflow: hidden; padding: 23px 30px; gap: 25px; border: 1px solid #e9e3ff; border-radius: 16px; background: radial-gradient(ellipse at 94% 16%, #dfd6ff 0, transparent 54%), linear-gradient(115deg, #f4efff, #ebe5ff); }
 .hero-icon { display: grid; place-items: center; width: 35px; height: 35px; border-radius: 10px; color: #5a43cc; background: #e6deff; margin-bottom: 10px; }
@@ -82,7 +84,7 @@ button:disabled { cursor: default; opacity: .58; }
 .metric p { color: var(--subtle); margin-top: 4px; font-size: 11px; line-height: 1.35; }
 .lilac { background: #f0ebff; color: #5d43c5; }
 .mint { background: #e6f7ee; color: #287951; }
-.peach { background: #fff0e1; color: #925111; }
+.champagne { background: var(--champagne-surface); color: var(--champagne-ink); }
 .blue { background: #e9f0ff; color: #3456ab; }
 .dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 15px; }
 .panel-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 17px; border-bottom: 1px solid var(--border); }
