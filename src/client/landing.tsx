@@ -1,4 +1,4 @@
-import { ArrowUpRight, ChevronDown } from 'lucide-react';
+import { ArrowUpRight, BookOpen, Boxes, ChevronDown, FlaskConical } from 'lucide-react';
 import { Brand } from './brand';
 import './landing.css';
 
@@ -26,9 +26,12 @@ export function LandingPage() {
       <section id="cara-kerja" className="landing-container landing-flow">
         <h2>Mulai dari yang sering ditanya</h2>
         <ol>
-          <li><h3>Masukkan produk</h3><p>Catat harga, minimum pesanan, dan harga grosir di katalog.</p></li>
-          <li><h3>Tambahkan FAQ</h3><p>Tulis jawaban untuk hal yang sering berulang, seperti jam operasional atau cara pesan.</p></li>
-          <li><h3>Periksa sumber jawaban</h3><p>Ajukan pertanyaan dari workspace dan lihat produk atau FAQ yang dipakai.</p></li>
+          <li><span className="flow-icon"><Boxes size={23} aria-hidden="true" /></span>
+            <h3>Masukkan produk</h3><p>Catat harga, minimum pesanan, dan harga grosir di katalog.</p></li>
+          <li><span className="flow-icon"><BookOpen size={23} aria-hidden="true" /></span>
+            <h3>Tambahkan FAQ</h3><p>Tulis jawaban untuk hal yang sering berulang, seperti jam operasional atau cara pesan.</p></li>
+          <li><span className="flow-icon"><FlaskConical size={23} aria-hidden="true" /></span>
+            <h3>Periksa sumber jawaban</h3><p>Ajukan pertanyaan dari workspace dan lihat produk atau FAQ yang dipakai.</p></li>
         </ol>
       </section>
       <section id="faq" className="landing-faq">
