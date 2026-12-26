@@ -7,6 +7,7 @@ import { CatalogEditor, FaqEditor } from './editors';
 import { Brand } from './brand';
 import type { CatalogReply } from '../shared/catalog';
 import './account.css';
+import './access.css';
 
 type Role = 'owner' | 'agent';
 type Workspace = { id: string; slug: string; name: string; status: 'active' | 'draft'; role: Role };
@@ -38,23 +39,44 @@ function GoogleAccess({ registering }: { registering: boolean }) {
   useEffect(() => {
     const controller = new AbortController();
     api<Account>('/me', { signal: controller.signal }).then(() => {
-      location.replace(sessionStorage.getItem(inviteKey) ? '/join' : '/workspaces');
+      if (!controller.signal.aborted) location.replace(sessionStorage.getItem(inviteKey) ? '/join' : '/workspaces');
     }).catch(() => {});
     return () => controller.abort();
   }, []);
-  return <div className="public-shell"><AccountHeader /><main className="account-centered">
-    <section className="panel account-card">
-      <h1>{registering ? 'Daftar AgentWA' : 'Masuk ke AgentWA'}</h1>
-      {registering && <p>Akun AgentWA dibuat saat pertama kali Anda masuk dengan Google.</p>}
-      <Alert>{new URLSearchParams(location.search).has('error') ? 'Login gagal atau kedaluwarsa. Coba masuk lagi.' : error}</Alert>
-      {data?.googleEnabled
-        ? <a className="button button-primary" href="/api/v1/auth/google">
-          {registering ? 'Daftar dengan Google' : 'Masuk dengan Google'} <ArrowRight size={16} />
-        </a>
-        : !error && <p role="status">{data ? 'Login Google belum tersedia.' : 'Memeriksa ketersediaan login…'}</p>}
-      <a className="text-link" href={registering ? '/login' : '/register'}>{registering ? 'Sudah punya akun? Masuk' : 'Belum punya akun? Daftar'}</a>
-    </section>
-  </main></div>;
+
+  const accessError = new URLSearchParams(location.search).has('error') ? 'Login gagal atau kedaluwarsa. Coba masuk lagi.' : error;
+  return <div className="access-shell"><div className="access-frame">
+    <header className="access-header"><Brand /></header>
+    <main className="access-layout">
+      <div className="access-scene">
+        <img className="access-photo" src="/images/agentwa-sablon.webp" width="1150" height="767" alt="" fetchPriority="high" />
+        <p className="access-caption">Ruang kerja untuk <strong>jawaban pelanggan.</strong></p>
+      </div>
+      <section className="access-panel" aria-labelledby="access-title">
+        <div className="access-content">
+          <nav className="access-nav" aria-label="Akses akun">
+            <a href="/login" aria-current={!registering ? 'page' : undefined}>Masuk</a>
+            <a href="/register" aria-current={registering ? 'page' : undefined}>Daftar</a>
+          </nav>
+          <div className="access-intro">
+            <h1 id="access-title">{registering ? 'Daftar AgentWA' : 'Masuk ke AgentWA'}</h1>
+            <p>{registering
+              ? 'Akun AgentWA dibuat saat pertama kali Anda masuk dengan Google.'
+              : 'Buka workspace bisnis Anda dengan akun Google.'}</p>
+          </div>
+          <Alert>{accessError}</Alert>
+          <div className="access-provider">
+            {data?.googleEnabled
+              ? <a className="google-access-button" href="/api/v1/auth/google">
+                <img src="/images/google-g.png" width="18" height="18" alt="" />
+                {registering ? 'Daftar dengan Google' : 'Masuk dengan Google'}
+              </a>
+              : !error && <p className="access-status" role="status">{data ? 'Login Google belum tersedia.' : 'Memeriksa ketersediaan login…'}</p>}
+          </div>
+        </div>
+      </section>
+    </main>
+  </div></div>;
 }
 
 function Join({ account }: { account: Account }) {
