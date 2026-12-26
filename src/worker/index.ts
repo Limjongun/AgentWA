@@ -3,6 +3,8 @@ import { bodyLimit } from 'hono/body-limit';
 import { ApiError, type ApiEnv } from './api';
 import auth from './auth';
 import workspaceRoutes from './workspaces';
+import whatsapp from './whatsapp';
+import { whatsappWebhookPath } from '../shared/whatsapp';
 
 const app = new Hono<ApiEnv>();
 app.use('*', async (c, next) => {
@@ -18,6 +20,7 @@ app.get('/healthz', async (c) => {
 
 app.all('/api/demo', (c) => c.json({ error: 'Demo publik sudah ditutup.' }, 410));
 app.all('/api/demo/*', (c) => c.json({ error: 'Demo publik sudah ditutup.' }, 410));
+app.route(whatsappWebhookPath, whatsapp);
 
 const api = new Hono<ApiEnv>();
 api.use('*', async (c, next) => {

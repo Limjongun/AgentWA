@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -12,6 +12,10 @@ const cli = resolve('node_modules/wrangler/bin/wrangler.js');
 const env = { ...process.env, WRANGLER_HIDE_BANNER: 'true', WRANGLER_SEND_METRICS: 'false' };
 const build = (...args) => [cli, ...args, '--persist-to', directory];
 const tokens = Object.fromEntries(['owner-a', 'owner-b', 'agent', 'expired'].map((id) => [id, randomBytes(32).toString('base64url')]));
+const whatsapp = {
+  workspace: 'whatsapp-test-workspace', accountId: '1234567890', phoneId: '2345678901',
+  verifyToken: 'test-only-token', appSecret: 'test-only-secret',
+};
 let worker;
 let output = '';
 
@@ -29,7 +33,9 @@ try {
     return `INSERT INTO users(id, auth_issuer, auth_subject, email)
       VALUES ('${id}', 'test', '${id}', '${id}@example.test');
       INSERT INTO sessions(token_hash, user_id, expires_at) VALUES ('${hash}', '${id}', '${expires}');`;
-  }).join('\n'));
+  }).join('\n') + `
+    INSERT INTO tenants(id, slug, name) VALUES ('${whatsapp.workspace}', 'whatsapp-test', 'WhatsApp Test');
+    INSERT INTO memberships VALUES ('${whatsapp.workspace}', 'owner-a', 'owner'), ('${whatsapp.workspace}', 'agent', 'agent');`);
   wrangler('d1', 'execute', 'DB', '--local', '--file', fixtures);
 
   const port = await new Promise((done) => {
@@ -41,7 +47,12 @@ try {
   });
   const origin = 'http://127.0.0.1:' + port;
   worker = spawn(process.execPath, build('dev', '--ip', '127.0.0.1', '--port', String(port),
-    '--var', 'OIDC_CLIENT_ID:test.apps.googleusercontent.com', '--var', 'OIDC_CLIENT_SECRET:local-test-placeholder'),
+    '--var', 'OIDC_CLIENT_ID:test.apps.googleusercontent.com', '--var', 'OIDC_CLIENT_SECRET:local-test-placeholder',
+    '--var', 'META_WHATSAPP_TEST_WORKSPACE_ID:' + whatsapp.workspace,
+    '--var', 'META_WHATSAPP_BUSINESS_ACCOUNT_ID:' + whatsapp.accountId,
+    '--var', 'META_WHATSAPP_PHONE_NUMBER_ID:' + whatsapp.phoneId,
+    '--var', 'META_WHATSAPP_VERIFY_TOKEN:' + whatsapp.verifyToken,
+    '--var', 'META_WHATSAPP_APP_SECRET:' + whatsapp.appSecret),
     { env, stdio: ['ignore', 'pipe', 'pipe'] });
   const collect = (data) => { output = (output + data).slice(-10000); };
   worker.stdout.on('data', collect);
@@ -74,6 +85,53 @@ try {
   const A = 'owner-a';
   const B = 'owner-b';
   const agent = 'agent';
+
+  const connectionPath = '/tenants/' + whatsapp.workspace + '/whatsapp';
+  const webhook = origin + '/api/webhooks/whatsapp';
+  await request(null, 'GET', connectionPath, 401);
+  await request(B, 'GET', connectionPath, 404);
+  await request(agent, 'GET', connectionPath, 403);
+  assert.deepEqual((await request(A, 'GET', connectionPath, 200)).body,
+    { available: true, configured: true, lastReceiptAt: null });
+
+  for (const [verifyToken, status] of [[whatsapp.verifyToken, 200], ['wrong-token', 403]]) {
+    const query = new URLSearchParams({
+      'hub.mode': 'subscribe', 'hub.verify_token': verifyToken, 'hub.challenge': '00123456',
+    });
+    const response = await fetch(webhook + '?' + query);
+    assert.equal(response.status, status);
+    if (response.ok) assert.equal(await response.text(), '00123456');
+    checks++;
+  }
+
+  function event(accountId, phoneId, kind = 'messages') {
+    return JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: accountId, changes: [{
+      field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: phoneId },
+        [kind]: [{ id: 'wamid.local-test', from: '6280000000000', text: { body: 'Hai' } }] },
+    }] }] }, null, 2);
+  }
+  const signed = (body) => 'sha256=' + createHmac('sha256', whatsapp.appSecret).update(body).digest('hex');
+  async function deliver(body, status, signature = signed(body)) {
+    const response = await fetch(webhook, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': signature }, body,
+    });
+    assert.equal(response.status, status, await response.text());
+    checks++;
+  }
+  const valid = event(whatsapp.accountId, whatsapp.phoneId);
+  await deliver(valid, 401, '');
+  await deliver(valid.replace('Hai', 'Halo'), 401, signed(valid));
+  await deliver('{', 400);
+  await deliver(' '.repeat(128 * 1024 + 1), 413);
+  await deliver(event(whatsapp.accountId, '3456789012'), 200);
+  await deliver(event('3456789012', whatsapp.phoneId), 200);
+  await deliver(event(whatsapp.accountId, whatsapp.phoneId, 'statuses'), 200);
+  assert.equal((await request(A, 'GET', connectionPath, 200)).body.lastReceiptAt, null);
+  await deliver(valid, 200);
+  const firstReceipt = (await request(A, 'GET', connectionPath, 200)).body.lastReceiptAt;
+  assert.ok(Number.isFinite(Date.parse(firstReceipt)));
+  await deliver(valid, 200);
+  assert.equal((await request(A, 'GET', connectionPath, 200)).body.lastReceiptAt, firstReceipt);
 
   await request(null, 'GET', '/me', 401);
   await request('expired', 'GET', '/me', 401);
@@ -115,7 +173,8 @@ try {
   assert.deepEqual((await request(A, 'POST', alpha + '/preview', 200, { question: 'Hai' })).body, {
     text: 'Halo! Ada yang bisa saya bantu?',
   });
-  assert.equal((await request(A, 'GET', '/me', 200)).body.workspaces.length, 1);
+  assert.deepEqual((await request(A, 'GET', alpha + '/whatsapp', 200)).body, { available: false });
+  assert.equal((await request(A, 'GET', '/me', 200)).body.workspaces.length, 2);
   assert.equal((await request(B, 'GET', '/me', 200)).body.workspaces[0].id, workspaceB.id);
 
   const product = { sku: 'SAME-SKU', name: 'Alpha catalog', basePrice: 65000, aliases: ['alpha alias'], priceTiers: [{ minQty: 100, unitPrice: 59000 }] };
@@ -195,7 +254,9 @@ try {
   await request(agent, 'POST', '/invites/accept', 404, invitation);
   await request(A, 'POST', '/invites/accept', 200, await invite(B, beta, 'owner-a@example.test'));
   const { body: me } = await request(A, 'GET', '/me', 200);
-  assert.deepEqual(new Map(me.workspaces.map(({ id, role }) => [id, role])), new Map([[workspaceA.id, 'owner'], [workspaceB.id, 'agent']]));
+  assert.deepEqual(new Map(me.workspaces.map(({ id, role }) => [id, role])), new Map([
+    [workspaceA.id, 'owner'], [workspaceB.id, 'agent'], [whatsapp.workspace, 'owner'],
+  ]));
   await request(A, 'GET', beta + '/products', 403);
   await request(agent, 'GET', alpha, 200);
   await request(agent, 'GET', alpha + '/profile', 403);

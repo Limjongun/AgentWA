@@ -78,3 +78,23 @@ Untuk memakai Workers AI, atur `WORKERS_AI_PREVIEW_WORKSPACE_ID` ke ID workspace
 Untuk menyalakan uji DeepSeek, simpan API key OpenCode sebagai secret `OPENCODE_API_KEY` dan atur `OPENCODE_PREVIEW_WORKSPACE_ID` ke ID workspace draf yang dipilih. Menu **Uji jawaban** untuk pemilik workspace tersebut memakai DeepSeek V4.1 Flash (`deepseek-v4.1-flash`) melalui OpenCode API. Pertanyaan, judul, dan kata pencarian dikirim untuk memilih sumber. Isi FAQ dan perhitungan harga tetap berasal dari D1. Endpoint OpenCode API memakai saldo Console.
 
 Alur pengujian ini terpisah dari Web Chat publik, inbox operasional, dan WhatsApp Cloud API.
+
+## Uji koneksi WhatsApp Business
+
+Gunakan nomor uji WhatsApp Cloud API yang disediakan Meta di menu **API Setup**. Salin **Phone number ID** dan **WhatsApp Business Account ID** dari nomor uji tersebut.
+
+Tambahkan pengaturan di **Cloudflare Workers → AgentWA → Settings → Variables and Secrets**.
+
+| Binding | Nilai |
+| --- | --- |
+| `META_WHATSAPP_TEST_WORKSPACE_ID` | ID workspace yang akan menjalankan uji satu nomor |
+| `META_WHATSAPP_PHONE_NUMBER_ID` | Phone number ID dari Meta |
+| `META_WHATSAPP_BUSINESS_ACCOUNT_ID` | WhatsApp Business Account ID dari Meta |
+| `META_WHATSAPP_VERIFY_TOKEN` | Secret acak yang dibuat sendiri. Masukkan nilai yang sama di Meta dan Cloudflare |
+| `META_WHATSAPP_APP_SECRET` | App Secret dari **App settings → Basic** di Meta, simpan sebagai secret |
+
+1. Buka **WhatsApp** di workspace untuk mengambil Callback URL `https://<host-agentwa>/api/webhooks/whatsapp`.
+2. Masuk ke **WhatsApp → Configuration** di Meta, masukkan Callback URL dan Verify Token, lalu simpan. Langgani field `messages` dan pastikan aplikasi berlangganan ke WhatsApp Business Account yang sesuai.
+3. Tambahkan nomor penerima uji di **API Setup**. Dari nomor penerima yang terverifikasi, kirim `Hai` ke nomor uji Meta, lalu klik **Periksa koneksi** di AgentWA.
+
+AgentWA memeriksa tanda tangan payload serta pasangan ID akun dan nomor, lalu menyimpan waktu penerimaan pesan pertama. Uji ini hanya memeriksa penerimaan webhook. Isi chat dan nomor pelanggan tidak disimpan, dan pengiriman balasan WhatsApp belum aktif pada alur ini. Alur ini tidak memerlukan Access Token WhatsApp untuk menerima webhook.

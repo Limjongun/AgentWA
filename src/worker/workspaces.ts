@@ -8,6 +8,7 @@ import { OPEN_CODE_MODEL, chooseReference, openCodePreviewKey } from './opencode
 import { WORKERS_AI_MODEL, chooseWorkersAiReference, workersAiForPreview } from './workers-ai';
 import { answerFromDrafts } from './draft-preview';
 import { answerCustomerMessage } from './conversation';
+import { whatsappConnectionStatus } from './whatsapp';
 import type { PreviewConfiguration } from '../shared/catalog';
 
 const workspaceFields = 't.id, t.slug, t.name, t.status, m.role';
@@ -129,6 +130,11 @@ tenantRoutes.get('/overview', async (c) => {
 tenantRoutes.get('/preview', (c) => {
   ownerOnly(c);
   return c.json(previewConfiguration(c.env, c.get('workspace')));
+});
+
+tenantRoutes.get('/whatsapp', async (c) => {
+  ownerOnly(c);
+  return c.json(await whatsappConnectionStatus(c.env, c.get('workspace').id));
 });
 
 tenantRoutes.post('/preview', async (c) => {

@@ -17,6 +17,11 @@ export type ApiEnv = {
     OPENCODE_API_KEY?: string;
     OPENCODE_PREVIEW_WORKSPACE_ID?: string;
     WORKERS_AI_PREVIEW_WORKSPACE_ID?: string;
+    META_WHATSAPP_TEST_WORKSPACE_ID?: string;
+    META_WHATSAPP_BUSINESS_ACCOUNT_ID?: string;
+    META_WHATSAPP_PHONE_NUMBER_ID?: string;
+    META_WHATSAPP_VERIFY_TOKEN?: string;
+    META_WHATSAPP_APP_SECRET?: string;
   };
   Variables: { requestId: string; identity: Identity; workspace: Workspace };
 };

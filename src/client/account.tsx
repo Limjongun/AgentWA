@@ -6,6 +6,7 @@ import {
 import { Alert, api, errorText, RequestError, useApi } from './account-api';
 import { CatalogEditor, FaqEditor } from './editors';
 import { Brand } from './brand';
+import { WhatsAppConnection } from './whatsapp';
 import type { CatalogReply, PreviewConfiguration } from '../shared/catalog';
 import './account.css';
 import './access.css';
@@ -264,6 +265,7 @@ const accountTabs = [
   { slug: 'knowledge', label: 'FAQ', icon: BookOpen },
   { slug: 'products', label: 'Katalog', icon: Boxes },
   { slug: 'preview', label: 'Uji jawaban', icon: FlaskConical },
+  { slug: 'whatsapp', label: 'WhatsApp', icon: MessageSquareText },
   { slug: 'profile', label: 'Profil', icon: Building2 },
   { slug: 'team', label: 'Tim', icon: Users },
 ];
@@ -387,6 +389,7 @@ function WorkspaceHome({ workspace, section, onRename }: { workspace: Workspace;
         {canManage && section === 'knowledge' && <FaqEditor root={root} />}
         {canManage && section === 'products' && <CatalogEditor root={root} />}
         {canManage && section === 'preview' && <WorkspacePreview root={root} path={path} />}
+        {canManage && section === 'whatsapp' && <WhatsAppConnection root={root} />}
         {canManage && section === 'profile' && <ProfileEditor root={root} onRename={onRename} />}
         {canManage && section === 'team' && <TeamEditor root={root} />}
       </div>
